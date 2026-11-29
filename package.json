@@ -21,12 +21,16 @@
       "main.js",
       "preload.js",
       "renderer/**/*",
+      "discord.js",
       "icon.ico",
       "icon.png",
       "package.json"
     ],
     "extraResources": [
-      { "from": "vendor/bin", "to": "bin" }
+      {
+        "from": "vendor/bin",
+        "to": "bin"
+      }
     ],
     "win": {
       "target": [
@@ -54,6 +58,7 @@
   "license": "AGPL-3.0-only",
   "type": "commonjs",
   "dependencies": {
+    "@xhayper/discord-rpc": "^1.5.1",
     "yt-music-node": "^0.1.2"
   },
   "devDependencies": {

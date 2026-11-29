@@ -21,6 +21,7 @@ const state = {
   repeat: 'off', // off | all | one
   loading: false,
   loggedIn: false,
+  userName: '',
 };
 
 const safe = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -28,6 +29,99 @@ const thumb = (item) => item.thumbnail || item.thumbnails?.[0]?.url || '';
 const artistOf = (item) => item.artists?.[0]?.name || item.artist || item.author || '';
 const durOf = (item) => item.length || item.duration || '';
 const itemData = (item) => encodeURIComponent(JSON.stringify(item));
+
+/* custom dropdown — opakowuje <select>: ukrywa go i rysuje przycisk + menu.
+   Menu to portal do <body> z position:fixed — zawsze na wierzchu, bez
+   przycinania przez kontenery z transformem/backdrop-filter.
+   Po wyborze ustawia select.value i odpala 'change', więc handlery
+   on-change działają bez zmian. Włącza się raz na select (dataset.csel). */
+
+// zamyka wszystkie otwarte menu; target = element kliknięty (klik w menu/btn
+// go nie zamyka). Czyści też sieroty — menu selectów usuniętych z DOM
+// (np. po prze-renderowaniu Ustawień).
+function closeCSelectMenus(target) {
+  document.querySelectorAll('.cselect-menu').forEach((m) => {
+    if (!m._wrap || !m._wrap.isConnected) { m.remove(); return; }
+    if (!m.classList.contains('open')) return;
+    if (target && (m === target || m.contains(target) || m._wrap.contains(target))) return;
+    m.classList.remove('open');
+    m._wrap.classList.remove('open');
+  });
+}
+if (!document._cselDocBound) {
+  document._cselDocBound = 1;
+  document.addEventListener('click', (e) => closeCSelectMenus(e.target));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCSelectMenus(null); });
+  // scroll wewnątrz samego menu nie powinien go zamykać
+  document.addEventListener('scroll', (e) => {
+    if (!e.target?.closest?.('.cselect-menu')) closeCSelectMenus(null);
+  }, true);
+}
+
+function enhanceSelect(sel) {
+  if (!sel || sel.dataset.csel) return;
+  sel.dataset.csel = '1';
+  const wrap = document.createElement('div');
+  wrap.className = 'cselect';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'cselect-btn';
+  btn.innerHTML = '<span class="cselect-label"></span><span class="cselect-chev">▾</span>';
+  const menu = document.createElement('div');
+  menu.className = 'cselect-menu';
+  menu._wrap = wrap;
+  document.body.appendChild(menu);
+  const items = [];
+  for (const opt of sel.options) {
+    const it = document.createElement('div');
+    it.className = 'cselect-opt';
+    it.textContent = opt.textContent;
+    it.dataset.v = opt.value;
+    it.onclick = () => pick(opt.value);
+    menu.appendChild(it);
+    items.push(it);
+  }
+  const label = btn.querySelector('.cselect-label');
+  const sync = () => {
+    const opt = sel.selectedOptions?.[0] || sel.options[sel.selectedIndex];
+    label.textContent = opt ? opt.textContent : '';
+    items.forEach((it) => it.classList.toggle('sel', it.dataset.v === sel.value));
+  };
+  const close = () => { menu.classList.remove('open'); wrap.classList.remove('open'); };
+  const open = () => {
+    closeCSelectMenus(null);
+    sync();
+    // pozycja fixed względem viewportu — z flipem w górę, gdy brak miejsca na dole
+    const r = btn.getBoundingClientRect();
+    const estH = Math.min(280, items.length * 39 + 12);
+    const left = Math.max(8, Math.min(r.left, window.innerWidth - r.width - 8));
+    const below = r.bottom + 6;
+    const flip = below + estH > window.innerHeight - 8;
+    const top = flip ? Math.max(8, r.top - 6 - estH) : below;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+    menu.style.width = `${r.width}px`;
+    menu.style.transformOrigin = flip ? 'bottom center' : 'top center';
+    menu.classList.add('open');
+    wrap.classList.add('open');
+  };
+  const pick = (v) => {
+    if (sel.value !== v) {
+      sel.value = v;
+      sel.dispatchEvent(new Event('change'));
+    }
+    sync();
+    close();
+  };
+  btn.onclick = (e) => { e.stopPropagation(); menu.classList.contains('open') ? close() : open(); };
+  btn.onkeydown = (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); } };
+  sel._cselSync = sync;
+  sel.parentNode.insertBefore(wrap, sel);
+  wrap.appendChild(sel);
+  wrap.appendChild(btn);
+  sel.classList.add('cselect-native');
+  sync();
+}
 
 /* ---------- Cache zakładek (localStorage + TTL, instant paint + refresh) ---------- */
 let activeView = 'home';
@@ -78,14 +172,14 @@ function addToQueue(item) {
 
 const cardHtml = (item) => `
   <article class="card" data-item="${itemData(item)}">
-    <img src="${safe(thumb(item))}" alt="" loading="lazy" />
+    <span class="thumb"><img src="${safe(thumb(item))}" alt="" loading="lazy" /></span>
     <div class="card-title">${safe(item.title)}</div>
     <div class="card-sub">${safe(artistOf(item) || item.views || 'YouTube Music')}</div>
   </article>`;
 
 const rowHtml = (item, opts = {}) => `
   <article class="row ${opts.playing ? 'playing' : ''}" data-item="${itemData(item)}">
-    <img src="${safe(thumb(item))}" alt="" loading="lazy" />
+    <span class="thumb"><img src="${safe(thumb(item))}" alt="" loading="lazy" /></span>
     <div class="row-main">
       <div class="row-title">${safe(item.title)}</div>
       <div class="row-sub">${safe(artistOf(item) || item.views || '')}</div>
@@ -103,7 +197,46 @@ function setView(name) {
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
 }
 
+/* ----------Historia nawigacji (mysz: wstecz / w przód) ---------- */
+const navHist = { list: [], idx: -1 };
+let navRestoring = false;
+const navKey = (e) => (e.kind === 'view' ? `v:${e.name}` : e.kind === 'search' ? `s:${e.q}` : `i:${e.item.videoId || e.item.playlistId || e.item.channelId || e.item.title}`);
+function navPush(entry) {
+  if (navRestoring) return;
+  const key = navKey(entry);
+  const cur = navHist.list[navHist.idx];
+  if (cur && navKey(cur) === key) return;
+  navHist.list.length = navHist.idx + 1;
+  navHist.list.push(entry);
+  navHist.idx++;
+  if (navHist.list.length > 100) { navHist.list.shift(); navHist.idx--; }
+  navSyncBtns();
+}
+function navSyncBtns() {
+  $('#tbBack')?.classList.toggle('tb-off', navHist.idx <= 0);
+  $('#tbFwd')?.classList.toggle('tb-off', navHist.idx >= navHist.list.length - 1);
+}
+async function navGo(dir) {
+  const ni = navHist.idx + dir;
+  if (ni < 0 || ni >= navHist.list.length) return;
+  navHist.idx = ni;
+  const e = navHist.list[ni];
+  navRestoring = true;
+  try {
+    if (e.kind === 'view') await view(e.name);
+    else if (e.kind === 'search') { setView('search'); await renderSearch(e.q); }
+    else await openItem(e.item);
+  } catch (_) {}
+  navRestoring = false;
+  navSyncBtns();
+}
+document.addEventListener('mouseup', (e) => {
+  if (e.button === 3) navGo(-1);
+  else if (e.button === 4) navGo(1);
+});
+
 async function view(name) {
+  navPush({ kind: 'view', name });
   setView(name);
   content.innerHTML = `<div class="skeleton">${safe(t('loading'))}</div>`;
   try {
@@ -112,6 +245,7 @@ async function view(name) {
     if (name === 'liked') return renderLiked();
     if (name === 'history') return renderHistory();
     if (name === 'downloads') return renderDownloads();
+    if (name === 'settings') return renderSettings();
     if (name === 'search') return renderSearchPrompt();
   } catch (err) {
     content.innerHTML = `<div class="empty">${safe(err.message)}</div>`;
@@ -124,6 +258,7 @@ function bindItems() {
       const item = JSON.parse(decodeURIComponent(el.dataset.item));
       if (e.target.closest('.row-add')) { addToQueue(item); return; }
       if (e.target.closest('.row-more')) { openTrackMenu(item, undefined, undefined, e.target.closest('.row-more')); return; }
+      if (item.videoId) flashEl(el);
       openItem(item);
     };
     el.oncontextmenu = (e) => {
@@ -141,6 +276,7 @@ function bindQueueRows(tracks, root = content) {
       const item = JSON.parse(decodeURIComponent(el.dataset.item));
       if (e.target.closest('.row-add')) { addToQueue(item); return; }
       if (e.target.closest('.row-more')) { openTrackMenu(item, undefined, undefined, e.target.closest('.row-more')); return; }
+      flashEl(el);
       const idx = tracks.findIndex((t) => (t.videoId || '') === (item.videoId || ''));
       playQueue(tracks, idx < 0 ? 0 : idx);
     };
@@ -153,24 +289,98 @@ function bindQueueRows(tracks, root = content) {
   });
 }
 
+/* Tytuły sekcji z YouTube Music przychodzą po angielsku — mapujemy znane na klucze i18n */
+const SECTION_I18N = [
+  ['quick picks', 'secQuickPicks'],
+  ['mixed for you', 'secMixedForYou'],
+  ['your mixes', 'secYourMixes'],
+  ['new releases', 'secNewReleases'],
+  ['listen again', 'secListenAgain'],
+  ['from your favorite artists', 'secFromFavorites'],
+  ['deep cuts for you', 'secDeepCuts'],
+  ['because you listened to', 'secBecause'],
+  ['recommended', 'secRecommended'],
+  ['trending songs for you', 'secTrendingSongs'],
+  ['trending', 'secTrending'],
+  ['new to you', 'secNewToYou'],
+  ['your favorite genres', 'secFavoriteGenres'],
+  ['forgotten favorites', 'secForgottenFavorites'],
+  ['your daily discover for you', 'secDailyDiscover'],
+  ['daily discover for you', 'secDailyDiscover'],
+  ['your daily discover', 'secDailyDiscover'],
+  ['daily discover', 'secDailyDiscover'],
+  ['discover for you', 'secDailyDiscover'],
+  ['take it easy', 'secTakeItEasy'],
+  ['song mixes', 'secSongMixes'],
+  ['all hits', 'secAllHits'],
+  ["today's biggest hits", 'secTopHits'],
+  ['featured playlists for you', 'secFeaturedPlaylists'],
+  ['on repeat', 'secOnRepeat'],
+  ['listen together', 'secListenTogether'],
+  ['music videos for you', 'secMusicVideos'],
+];
+const sectionTitle = (raw) => {
+  const title = String(raw || '').trim();
+  if (!title) return '';
+  const lower = title.toLowerCase();
+  for (const [prefix, key] of SECTION_I18N) {
+    if (lower === prefix) return t(key);
+    if (lower.startsWith(prefix + ' ')) return `${t(key)} ${title.slice(prefix.length).trim()}`;
+  }
+  return title;
+};
+
 function paintHome(sections) {
-  const flat = sections.flatMap((s) => (s.contents || s.items || []).map((it) => ({ ...it, section: s.title })));
-  const playlists = flat.filter((i) => i.playlistId || i.type === 'playlist').slice(0, 18);
-  const songs = flat.filter((i) => i.videoId).slice(0, 18);
+  const flat = sections.flatMap((s) => s.items || s.contents || []);
+  const featured = flat.find((i) => i.videoId) || flat[0] || {};
+
+  const hour = new Date().getHours();
+  const greetKey = hour < 12 ? 'greetMorning' : hour < 18 ? 'greetAfternoon' : 'greetEvening';
+  const firstName = (state.userName || '').trim().split(/\s+/)[0];
+  const greet = t(greetKey) + (firstName ? `, ${firstName}` : '');
+  const dateStr = new Date().toLocaleDateString(LANG === 'pl' ? 'pl-PL' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  const tiles = [
+    ['liked', '♡', 'nav_liked'],
+    ['history', '◷', 'nav_history'],
+    ['downloads', '⤓', 'nav_downloads'],
+    ['playlists', '☰', 'nav_playlists'],
+  ];
+
+  const shelves = sections.map((s) => {
+    const items = s.items || s.contents || [];
+    const songs = items.filter((i) => i.videoId).slice(0, 6);
+    const cards = items.filter((i) => !i.videoId).slice(0, 14);
+    if (!songs.length && !cards.length) return '';
+    return `
+      <div class="section">
+        <div class="section-head"><h2>${safe(sectionTitle(s.title))}</h2></div>
+        ${songs.length ? `<div class="row-list">${songs.map((x) => rowHtml(x, { playing: isCurrent(x) })).join('')}</div>` : ''}
+        ${cards.length ? `<div class="shelf">${cards.map(cardHtml).join('')}</div>` : ''}
+      </div>`;
+  }).join('');
 
   content.innerHTML = `
-    <div class="hero">
-      <div>
-        <h1>Witaj w bluetube<br/>music</h1>
+    <div class="hero home-hero">
+      <div class="hero-main">
+        <p class="hero-date">${safe(dateStr)}</p>
+        <h1>${safe(greet)}</h1>
         <p>${safe(t('homeTagline'))}</p>
+        <div class="qa-grid">
+          ${tiles.map(([viewName, icon, i18n]) => `
+            <button class="qa-tile" data-goto="${viewName}"><i>${icon}</i><span>${safe(t(i18n))}</span></button>`).join('')}
+        </div>
       </div>
-      <img class="hero-art" src="${safe(thumb(playlists[0] || songs[0] || {}))}" alt="" />
+      ${featured.id ? `
+      <article class="hero-art-wrap" data-item="${itemData(featured)}">
+        <span class="thumb"><img class="hero-art" src="${safe(thumb(featured))}" alt="" /></span>
+        ${featured.videoId ? '<span class="hero-play">▶</span>' : ''}
+      </article>` : ''}
     </div>
-    ${playlists.length ? `<div class="section"><div class="section-head"><h2>${safe(t('playlistsForYou'))}</h2></div><div class="card-grid">${playlists.map(cardHtml).join('')}</div></div>` : ''}
-    ${songs.length ? `<div class="section"><div class="section-head"><h2>${safe(t('worthListening'))}</h2></div><div class="row-list">${songs.map((s) => rowHtml(s, { playing: isCurrent(s) })).join('')}</div></div>` : ''}
-    ${!playlists.length && !songs.length ? `<div class="empty">${safe(t('noData'))}</div>` : ''}
+    ${shelves || `<div class="empty">${safe(t('noData'))}</div>`}
   `;
   bindItems();
+  content.querySelectorAll('[data-goto]').forEach((b) => { b.onclick = () => view(b.dataset.goto); });
 }
 
 async function renderHome() {
@@ -258,11 +468,14 @@ const fmtSize = (bytes) => {
 
 async function renderDownloads() {
   const files = await ytmusic.downloads();
+  // okładka prosto z i.ytimg.com po videoId z nazwy pliku — ta sama grafika,
+  // którą osadzamy w MP3 przy pobieraniu
+  const dlThumb = (f) => (f.videoId ? `https://i.ytimg.com/vi/${encodeURIComponent(f.videoId)}/hqdefault.jpg` : '');
   const items = files.map((f) => ({
     videoId: f.videoId || '',
     title: f.title,
     artist: '',
-    thumbnail: '',
+    thumbnail: dlThumb(f),
     duration: fmtSize(f.size),
     localUrl: f.url,
     file: f.file,
@@ -277,7 +490,9 @@ async function renderDownloads() {
     ${files.length ? `<div class="row-list">${files.map((f, i) => `
       <article class="row" data-i="${i}">
         <div class="row-main" style="display:flex;align-items:center;gap:15px;min-width:0;flex:1">
-          <span style="width:56px;height:56px;flex:none;border-radius:10px;background:linear-gradient(135deg,rgba(56,189,248,.25),rgba(47,143,255,.15));border:1px solid var(--line);display:grid;place-items:center;font-size:22px">♫</span>
+          ${dlThumb(f)
+            ? `<span class="thumb"><img src="${safe(dlThumb(f))}" alt="" loading="lazy" /></span>`
+            : `<span style="width:56px;height:56px;flex:none;border-radius:10px;background:linear-gradient(135deg,rgba(56,189,248,.25),rgba(47,143,255,.15));border:1px solid var(--line);display:grid;place-items:center;font-size:22px">♫</span>`}
           <div style="min-width:0">
             <div class="row-title">${safe(f.title)}</div>
             <div class="row-sub">MP3 · ${safe(fmtSize(f.size))} · ${safe(new Date(f.mtime).toLocaleDateString())}</div>
@@ -304,6 +519,145 @@ async function renderDownloads() {
   });
 }
 
+async function renderSettings() {
+  const s = window.getSettings();
+  let dcfg = { enabled: s.discord.enabled, clientId: '', connected: false };
+  try {
+    const c = await ytmusic.discordGetConfig?.();
+    if (c) dcfg = { ...dcfg, ...c };
+  } catch (_) {}
+  content.innerHTML = `
+    <div class="hero"><div><h1>${safe(t('nav_settings'))}</h1></div></div>
+    <div class="settings">
+      <section class="set-card">
+        <h3>${safe(t('setLanguage'))}</h3>
+        <select id="setLang" class="set-input">
+          <option value="auto" ${s.lang === 'auto' ? 'selected' : ''}>${safe(t('langAuto'))}</option>
+          <option value="pl" ${s.lang === 'pl' ? 'selected' : ''}>Polski</option>
+          <option value="en" ${s.lang === 'en' ? 'selected' : ''}>English</option>
+        </select>
+      </section>
+      <section class="set-card">
+        <h3>${safe(t('setDiscord'))}</h3>
+        <p class="set-desc">${safe(t('setDiscordSub'))}</p>
+        <label class="set-check"><input type="checkbox" id="setDiscordOn" ${dcfg.enabled ? 'checked' : ''} /> ${safe(t('setDiscordOn'))}</label>
+        <input id="setDiscordId" class="set-input" type="text" autocomplete="off" spellcheck="false" placeholder="1528401512886440241" value="${safe(dcfg.clientId)}" />
+        <div class="set-row set-actions">
+          <button id="setDiscordSave" class="btn btn-primary btn-sm">${safe(t('setDiscordSave'))}</button>
+          <span id="setDiscordStatus" class="set-status ${dcfg.connected ? 'ok' : ''}">${safe(dcfg.connected ? t('setDiscordConnected') : dcfg.clientId ? t('setDiscordOff') : t('setDiscordNeedId'))}</span>
+        </div>
+      </section>
+      <section class="set-card">
+        <h3>${safe(t('setPlayback'))}</h3>
+        <div class="set-row"><label for="setVolume">${safe(t('setDefaultVolume'))}</label><span id="setVolVal" class="set-val">${s.playback.volume}%</span></div>
+        <input id="setVolume" class="set-range" type="range" min="0" max="100" value="${s.playback.volume}" />
+      </section>
+      <section class="set-card">
+        <h3>${safe(t('setAppearance'))}</h3>
+        <label class="set-check"><input type="checkbox" id="setBg" ${s.appearance.bg ? 'checked' : ''} /> ${safe(t('setAnimatedBg'))}</label>
+        <div class="set-row" id="setBgStyleRow" style="display:${s.appearance.bg ? 'flex' : 'none'}"><label for="setBgStyle">${safe(t('setBgStyle'))}</label>
+          <select id="setBgStyle" class="set-input">
+            <option value="aurora" ${s.appearance.bgStyle === 'aurora' ? 'selected' : ''}>${safe(t('bgStyleAurora'))}</option>
+            <option value="galaxy" ${s.appearance.bgStyle === 'galaxy' ? 'selected' : ''}>${safe(t('bgStyleGalaxy'))}</option>
+            <option value="matrix" ${s.appearance.bgStyle === 'matrix' ? 'selected' : ''}>${safe(t('bgStyleMatrix'))}</option>
+            <option value="stars" ${s.appearance.bgStyle === 'stars' ? 'selected' : ''}>${safe(t('bgStyleStars'))}</option>
+          </select>
+        </div>
+        <label class="set-check"><input type="checkbox" id="setViz" ${s.appearance.viz ? 'checked' : ''} /> ${safe(t('setVisualizer'))}</label>
+        <label class="set-check" id="setCracksRow" style="display:${s.appearance.viz ? 'flex' : 'none'}"><input type="checkbox" id="setCracks" ${s.appearance.cracks ? 'checked' : ''} /> ${safe(t('setCracks'))}</label>
+        <p class="set-desc set-note">${safe(t('setReload'))}</p>
+      </section>
+      <section class="set-card">
+        <h3>${safe(t('setWidget'))}</h3>
+        <p class="set-desc">${safe(t('setWidgetSub'))}</p>
+        <label class="set-check"><input type="checkbox" id="setWidgetOn" ${s.widget.enabled ? 'checked' : ''} /> ${safe(t('setWidgetOn'))}</label>
+        <div class="set-row" id="setWidgetUrlRow" style="display:none;margin-top:8px">
+          <input id="setWidgetUrl" class="set-input" type="text" readonly value="" />
+          <button id="setWidgetCopy" class="btn btn-ghost btn-sm">${safe(t('setWidgetCopy'))}</button>
+        </div>
+        <button id="setWidgetEdit" class="btn btn-ghost btn-sm" style="margin-top:12px">${safe(t('setWidgetEdit'))}</button>
+        <p class="set-desc set-note">${safe(t('setWidgetHint'))}</p>
+      </section>
+    </div>`;
+
+  $('#setLang').onchange = (e) => {
+    window.saveSettings({ lang: e.target.value });
+    location.reload();
+  };
+
+  $('#setDiscordSave').onclick = async () => {
+    const enabled = $('#setDiscordOn').checked;
+    const clientId = $('#setDiscordId').value.trim();
+    try {
+      const cfg = await ytmusic.discordSetConfig({ enabled, clientId });
+      window.saveSettings({ discord: { enabled: cfg.enabled } });
+      $('#setDiscordStatus').textContent = cfg.connected ? t('setDiscordConnected') : cfg.clientId ? t('setDiscordOff') : t('setDiscordNeedId');
+      $('#setDiscordStatus').classList.toggle('ok', !!cfg.connected);
+      if (cfg.enabled) syncDiscord();
+      else ytmusic.discordPresence({ clear: true });
+      toast(t('setDiscordSaved'));
+    } catch (err) {
+      toast(err.message || t('error'));
+    }
+  };
+
+  $('#setVolume').oninput = (e) => {
+    const v = Number(e.target.value);
+    $('#setVolVal').textContent = `${v}%`;
+    window.saveSettings({ playback: { volume: v } });
+    volLevel = v / 100;
+    audio.volume = volLevel;
+    audio.muted = false;
+    syncVolumeUI();
+  };
+
+  const reloadOnChange = (id, key) => {
+    $(id).onchange = (e) => {
+      window.saveSettings({ appearance: { [key]: e.target.checked } });
+      location.reload();
+    };
+  };
+  // bg i styl tła przełączają się na żywo (fx.js polluje settings) — bez reloadu
+  $('#setBg').onchange = (e) => {
+    window.saveSettings({ appearance: { bg: e.target.checked } });
+    $('#setBgStyleRow').style.display = e.target.checked ? 'flex' : 'none';
+  };
+  $('#setBgStyle').onchange = (e) => window.saveSettings({ appearance: { bgStyle: e.target.value } });
+  reloadOnChange('#setViz', 'viz');
+  reloadOnChange('#setCracks', 'cracks');
+  enhanceSelect($('#setLang'));
+  enhanceSelect($('#setBgStyle'));
+
+  // widget Now Playing (OBS Browser Source)
+  const refreshWidgetUrl = async () => {
+    try {
+      const cfg = await ytmusic.npGetConfig?.();
+      const row = $('#setWidgetUrlRow');
+      if (cfg?.url) {
+        row.style.display = 'flex';
+        $('#setWidgetUrl').value = cfg.url;
+      } else {
+        row.style.display = 'none';
+      }
+    } catch (_) {}
+  };
+  refreshWidgetUrl();
+  $('#setWidgetCopy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('#setWidgetUrl').value);
+      toast(t('linkCopied'));
+    } catch (_) {}
+  };
+  $('#setWidgetOn').onchange = async (e) => {
+    const on = e.target.checked;
+    window.saveSettings({ widget: { enabled: on } });
+    try { await ytmusic.npSetEnabled?.(on); } catch (_) {}
+    await refreshWidgetUrl();
+    if (on) syncNowPlaying();
+  };
+  $('#setWidgetEdit').onclick = openWidgetEditor;
+}
+
 function renderSearchPrompt() {
   content.innerHTML = `<div class="empty">${safe(t('searchPrompt'))}</div>`;
 }
@@ -319,7 +673,11 @@ function paintSearch(query, results) {
   `;
   bindQueueRows(songs);
   content.querySelectorAll('.card-grid [data-item]').forEach((el) => {
-    el.onclick = () => openItem(JSON.parse(decodeURIComponent(el.dataset.item)));
+    el.onclick = () => {
+      const item = JSON.parse(decodeURIComponent(el.dataset.item));
+      if (item.videoId) flashEl(el);
+      openItem(item);
+    };
   });
 }
 
@@ -337,6 +695,7 @@ async function renderSearch(query) {
 }
 
 async function openItem(item) {
+  if (!item.videoId) navPush({ kind: 'item', item }); // tylko elementy zmieniające stronę (playlisty, artyści)
   try {
     if (item.videoId) {
       const next = await ytmusic.upNext(item.videoId);
@@ -414,6 +773,7 @@ async function renderArtist(channelId) {
     el.onclick = (e) => {
       const item = JSON.parse(decodeURIComponent(el.dataset.item));
       if (e.target.closest('.row-add')) { addToQueue(item); return; }
+      if (item.videoId) flashEl(el);
       openItem(item);
     };
   });
@@ -569,6 +929,54 @@ function prefetchNext() {
 function updatePlayIcon() {
   $('#playBtn').textContent = audio.paused ? '▶' : '❚❚';
   updateMediaSession();
+  syncDiscord();
+  syncNowPlaying();
+}
+
+/* Discord Rich Presence */
+function syncDiscord() {
+  if (!window.ytmusic?.discordPresence) return;
+  if (window.getSettings?.().discord?.enabled === false) return;
+  const cur = state.current;
+  if (!cur) { ytmusic.discordPresence({ clear: true }); return; }
+  ytmusic.discordPresence({
+    title: cur.title || '',
+    artist: artistOf(cur),
+    thumbnail: thumb(cur),
+    videoId: cur.videoId,
+    playing: !audio.paused,
+    position: isFinite(audio.currentTime) ? audio.currentTime : 0,
+    duration: isFinite(audio.duration) ? audio.duration : 0,
+  });
+}
+
+/* Widget Now Playing dla OBS */
+function syncNowPlaying() {
+  if (!window.ytmusic?.npUpdate) return;
+  const cur = state.current;
+  const w = window.getSettings?.().widget || {};
+  const opts = {
+    cover: w.cover !== false,
+    artist: w.artist !== false,
+    progress: w.progress !== false,
+    time: w.time !== false,
+    eq: w.eq !== false,
+    accent: w.accent || '#38bdf8',
+    scale: w.scale ?? 1,
+    theme: w.theme || 'glass',
+  };
+  if (!cur) { ytmusic.npUpdate({ clear: true, opts }); return; }
+  ytmusic.npUpdate({
+    title: cur.title || '',
+    artist: artistOf(cur),
+    thumbnail: thumb(cur),
+    videoId: cur.videoId || '',
+    playing: !audio.paused,
+    position: isFinite(audio.currentTime) ? audio.currentTime : 0,
+    duration: isFinite(audio.duration) ? audio.duration : 0,
+    at: Date.now(),
+    opts,
+  });
 }
 
 function fadeTo(el, from, to, dur, done) {
@@ -589,6 +997,14 @@ function markPlayingRows() {
       el.classList.toggle('playing', isCurrent(item));
     } catch (_) {}
   });
+}
+
+// niebieski ptaszek na środku okładki po kliknięciu (~2 s, klasa .just-played)
+function flashEl(el) {
+  if (!el) return;
+  el.classList.remove('just-played');
+  void el.offsetWidth; // restart animacji przy szybkim kolejnym kliknięciu
+  el.classList.add('just-played');
 }
 
 function next(auto = false) {
@@ -621,7 +1037,9 @@ function wireAudioEvents(el) {
   el.addEventListener('ended', (e) => { if (e.target === audio && pendingLoads === 0) next(true); });
   el.addEventListener('loadedmetadata', (e) => {
     $('#duration').textContent = fmt(e.target.duration);
+    if (e.target === audio) { syncDiscord(); syncNowPlaying(); }
   });
+  el.addEventListener('seeked', () => { if (el === audio) { syncDiscord(); syncNowPlaying(); } });
   el.addEventListener('waiting', () => document.querySelector('.player').classList.add('loading'));
   el.addEventListener('playing', () => document.querySelector('.player').classList.remove('loading'));
   el.addEventListener('error', (e) => {
@@ -670,7 +1088,7 @@ $('#repeatBtn').onclick = () => {
   $('#repeatBtn').textContent = state.repeat === 'one' ? '↻1' : '↻';
   $('#repeatBtn').title = t(`repeat${state.repeat === 'off' ? 'Off' : state.repeat === 'all' ? 'All' : 'One'}`);
 };
-let volLevel = 0.8;
+let volLevel = Math.min(1, Math.max(0, (window.getSettings?.().playback?.volume ?? 80) / 100));
 function syncVolumeUI() {
   $('#volume').value = Math.round(volLevel * 100);
   $('#volume').style.setProperty('--val', `${$('#volume').value}%`);
@@ -683,7 +1101,7 @@ $('#volume').oninput = (e) => {
   if (audio.muted && volLevel > 0) audio.muted = false;
   $('#muteBtn').textContent = audio.muted ? '🔇' : '🔊';
 };
-$('#volume').style.setProperty('--val', '80%');
+syncVolumeUI();
 $('#muteBtn').onclick = () => {
   audio.muted = !audio.muted;
   syncVolumeUI();
@@ -764,7 +1182,7 @@ function renderQueue() {
   }
   queueList.innerHTML = state.queue.map((item, i) => `
     <div class="queue-item ${i === state.index ? 'current' : ''}" data-i="${i}">
-      <img src="${safe(thumb(item))}" alt="" />
+      <span class="thumb"><img src="${safe(thumb(item))}" alt="" /></span>
       <div class="q-main">
         <div class="q-title">${safe(item.title)}</div>
         <div class="q-artist">${safe(artistOf(item))}</div>
@@ -819,6 +1237,7 @@ function renderQueue() {
     el.onclick = (e) => {
       if (justDragged) return;
       if (e.target.classList.contains('q-remove')) return;
+      flashEl(el);
       playIndex(Number(el.dataset.i));
     };
   });
@@ -836,7 +1255,7 @@ function renderQueue() {
 }
 
 $('#queueToggle').onclick = () => queuePanel.classList.toggle('hidden');
-$('#clearQueue').onclick = () => { state.queue = []; state.index = -1; state.current = null; renderQueue(); updateMediaSession(); };
+$('#clearQueue').onclick = () => { state.queue = []; state.index = -1; state.current = null; renderQueue(); updateMediaSession(); syncDiscord(); syncNowPlaying(); };
 
 /* like button — real rating via YouTube Music */
 function updateLikeBtn() {
@@ -925,7 +1344,11 @@ async function shareTrack(item) {
 async function downloadTrack(item, exportMode) {
   try {
     toast(`${t('downloading')} ${item.title || ''}`.trim());
-    const r = await ytmusic.download({ videoId: item.videoId, title: item.title, exportMode });
+    // okładka tylko przy pobieraniu do folderu — wybieramy największą dostępną miniaturkę
+    const coverUrl = (item.thumbnails || [])
+      .map((t) => (typeof t === 'string' ? { url: t } : t))
+      .sort((a, b) => (b.width || 0) - (a.width || 0))[0]?.url || thumb(item);
+    const r = await ytmusic.download({ videoId: item.videoId, title: item.title, exportMode, thumbnail: exportMode ? null : coverUrl });
     if (r?.canceled) return;
     toast(t('downloadDone'));
   } catch (err) {
@@ -1172,6 +1595,7 @@ $('#searchInput').addEventListener('input', (e) => {
   const q = e.target.value.trim();
   if (!q) return;
   searchTimer = setTimeout(async () => {
+    navPush({ kind: 'search', q });
     setView('search');
     try { await renderSearch(q); }
     catch (err) { content.innerHTML = `<div class="empty">${safe(err.message)}</div>`; }
@@ -1181,6 +1605,7 @@ $('#searchInput').addEventListener('keydown', async (e) => {
   if (e.key !== 'Enter') return;
   const q = e.target.value.trim();
   if (!q) return;
+  navPush({ kind: 'search', q });
   setView('search');
   try { await renderSearch(q); }
   catch (err) { content.innerHTML = `<div class="empty">${safe(err.message)}</div>`; }
@@ -1201,6 +1626,7 @@ const setAccount = (account) => {
   else avatar.textContent = name[0].toUpperCase();
   $('#loginBtn').textContent = account ? t('logout') : t('login');
   state.loggedIn = !!account;
+  state.userName = account ? name : '';
 };
 
 const logoutModal = $('#logoutModal');
@@ -1227,6 +1653,72 @@ $('#logoutConfirm').onclick = async () => {
   view('home');
 };
 
+/* widget editor modal — podgląd na żywo przez lokalny serwer SSE */
+const widgetModal = $('#widgetModal');
+const widgetFrame = $('#widgetFrame');
+let widgetEditorBound = false;
+
+const widgetSave = (patch) => {
+  window.saveSettings({ widget: patch });
+  syncNowPlaying();
+};
+
+// rekomendowany rozmiar źródła w OBS — bazowo 400×100, skaluje się razem z ustawieniem „Rozmiar"
+const updateObsSizeHint = () => {
+  const scale = Number($('#wScale')?.value || 100) / 100;
+  $('#wObsSize').textContent = t('setWidgetObsSize', { w: Math.round(400 * scale), h: Math.round(100 * scale) });
+};
+
+function openWidgetEditor() {
+  const w = window.getSettings().widget;
+  $('#wCover').checked = w.cover !== false;
+  $('#wArtist').checked = w.artist !== false;
+  $('#wProgress').checked = w.progress !== false;
+  $('#wTime').checked = w.time !== false;
+  $('#wEq').checked = w.eq !== false;
+  $('#wTheme').value = w.theme || 'glass';
+  $('#wTheme')._cselSync?.();
+  enhanceSelect($('#wTheme'));
+  $('#wAccent').value = w.accent || '#38bdf8';
+  const pct = Math.round((w.scale ?? 1) * 100);
+  $('#wScale').value = pct;
+  $('#wScaleVal').textContent = `${pct}%`;
+  updateObsSizeHint();
+  widgetModal.classList.remove('hidden');
+  ytmusic.npEnsure?.().then((url) => {
+    if (url && widgetFrame.src !== url) widgetFrame.src = url;
+  }).catch(() => {});
+}
+
+function bindWidgetEditor() {
+  if (widgetEditorBound) return;
+  widgetEditorBound = true;
+  const close = () => {
+    widgetModal.classList.add('hidden');
+    // serwer potrzebny tylko do podglądu — jeśli widget jest wyłączony, wyłączamy go po zamknięciu
+    if (!window.getSettings().widget.enabled) ytmusic.npSetEnabled?.(false).catch(() => {});
+  };
+  $('#widgetClose').onclick = close;
+  widgetModal.querySelector('.modal-backdrop').onclick = close;
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !widgetModal.classList.contains('hidden')) close();
+  });
+  $('#wCover').onchange = (e) => widgetSave({ cover: e.target.checked });
+  $('#wArtist').onchange = (e) => widgetSave({ artist: e.target.checked });
+  $('#wProgress').onchange = (e) => widgetSave({ progress: e.target.checked });
+  $('#wTime').onchange = (e) => widgetSave({ time: e.target.checked });
+  $('#wEq').onchange = (e) => widgetSave({ eq: e.target.checked });
+  $('#wTheme').onchange = (e) => widgetSave({ theme: e.target.value });
+  $('#wAccent').oninput = (e) => widgetSave({ accent: e.target.value });
+  $('#wScale').oninput = (e) => {
+    const pct = Number(e.target.value);
+    $('#wScaleVal').textContent = `${pct}%`;
+    updateObsSizeHint();
+    widgetSave({ scale: pct / 100 });
+  };
+}
+bindWidgetEditor();
+
 ytmusic.onAccountReady?.((account) => {
   cacheClearAll();
   setAccount(account);
@@ -1234,6 +1726,8 @@ ytmusic.onAccountReady?.((account) => {
 });
 
 /* titlebar */
+$('#tbBack').onclick = () => navGo(-1);
+$('#tbFwd').onclick = () => navGo(1);
 $('#tbMin').onclick = () => ytmusic.win?.minimize();
 $('#tbClose').onclick = () => ytmusic.win?.close();
 $('#tbMax').onclick = () => ytmusic.win?.toggleMaximize();
@@ -1261,4 +1755,7 @@ applyAutoScale();
   setAccount(await ytmusic.account());
   const restored = await restoreLast();
   if (!restored) view('home');
+  if (window.getSettings?.().widget?.enabled) {
+    ytmusic.npSetEnabled?.(true).then(() => syncNowPlaying()).catch(() => {});
+  }
 })();

@@ -2,15 +2,22 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
+const http = require('http');
 const { promisify } = require('util');
 const { pathToFileURL } = require('url');
 const { app, BrowserWindow, ipcMain, session, net, shell, dialog } = require('electron');
 const { YTMusic, extractVisitorData } = require('yt-music-node');
+const discord = require('./discord');
 
 const execFileAsync = promisify(execFile);
 
 let mainWindow;
 let ytmusic;
+// Widget Now Playing — lokalny serwer HTTP + SSE dla OBS Browser Source
+let npServer = null;
+let npPort = 0;
+let lastNpData = null;
+const npClients = new Set();
 let currentAccount = null;
 let loginWindow = null;
 let loginCookieHandler = null;
@@ -65,6 +72,56 @@ const createWindow = () => {
   mainWindow.on('unmaximize', () => mainWindow.webContents.send('win:max-state', false));
 };
 
+const NP_PORT = 47821;
+const npMime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const npHandler = (req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1');
+  if (url.pathname === '/events') {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.write('retry: 1000\n\n');
+    npClients.add(res);
+    req.on('close', () => npClients.delete(res));
+    if (lastNpData) res.write(`data: ${JSON.stringify(lastNpData)}\n\n`);
+    return;
+  }
+  const rel = url.pathname === '/' ? 'nowplaying.html' : decodeURIComponent(url.pathname.slice(1));
+  const fp = path.normalize(path.join(__dirname, 'renderer', rel));
+  if (!fp.startsWith(path.join(__dirname, 'renderer')) || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
+    res.writeHead(404); res.end(); return;
+  }
+  res.writeHead(200, { 'Content-Type': npMime[path.extname(fp)] || 'application/octet-stream' });
+  fs.createReadStream(fp).pipe(res);
+};
+const npUrl = () => (npServer ? `http://127.0.0.1:${npPort}/` : '');
+const npBroadcast = (data) => {
+  lastNpData = data;
+  const payload = `data: ${JSON.stringify(data)}\n\n`;
+  for (const res of npClients) { try { res.write(payload); } catch (_) { npClients.delete(res); } }
+};
+const startNpServer = () => new Promise((resolve) => {
+  if (npServer) return resolve(npUrl());
+  const listen = (port) => {
+    const srv = http.createServer(npHandler);
+    srv.once('error', () => {
+      if (port === NP_PORT) listen(0);
+      else resolve('');
+    });
+    srv.listen(port, '127.0.0.1', () => {
+      npServer = srv;
+      npPort = srv.address().port;
+      resolve(npUrl());
+    });
+  };
+  listen(NP_PORT);
+});
+const stopNpServer = () => {
+  for (const res of npClients) { try { res.end(); } catch (_) {} }
+  npClients.clear();
+  npServer?.close();
+  npServer = null;
+  npPort = 0;
+};
+
 ipcMain.handle('win:minimize', () => mainWindow?.minimize());
 ipcMain.handle('win:toggle-maximize', () => {
   if (!mainWindow) return;
@@ -114,6 +171,7 @@ const simplify = (item = {}) => ({
   artist: item.artists?.[0]?.name || item.author?.name || item.author || item.album?.name || '',
   duration: item.length || item.duration_seconds ? `${Math.floor((item.duration_seconds || 0) / 60)}:${String((item.duration_seconds || 0) % 60).padStart(2, '0')}` : item.length || '',
   thumbnail: item.thumbnail?.[0]?.url || item.thumbnails?.[0]?.url || '',
+  thumbnails: item.thumbnails || item.thumbnail || [],
   views: item.views || '',
   videoId: item.videoId || '',
   playlistId: item.playlistId || item.browseId || '',
@@ -127,10 +185,23 @@ app.whenReady().then(async () => {
   });
   await client();
   createWindow();
+  discord.init();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('before-quit', () => { discord.destroy(); });
+ipcMain.on('discord:presence', (_e, data) => { discord.update(data).catch(() => {}); });
+ipcMain.handle('discord:get-config', () => discord.getConfig());
+ipcMain.handle('discord:set-config', (_e, cfg) => discord.setConfig(cfg || {}));
+ipcMain.handle('np:set-enabled', async (_e, on) => {
+  if (on) await startNpServer();
+  else stopNpServer();
+  return true;
+});
+ipcMain.handle('np:get-config', () => ({ enabled: !!npServer, url: npUrl() }));
+ipcMain.handle('np:ensure', async () => startNpServer());
+ipcMain.on('np:update', (_e, data) => npBroadcast(data));
 
 ipcMain.handle('yt:home', () => safeCall(async () => {
   const sections = await (await client()).getHome({ limit: 8 });
@@ -242,7 +313,7 @@ const runYtDlp = (args, videoId) => new Promise((resolve, reject) => {
   });
 });
 
-ipcMain.handle('yt:download', async (_e, { videoId, title, exportMode }) => {
+ipcMain.handle('yt:download', async (_e, { videoId, title, exportMode, thumbnail }) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bluetube-'));
   try {
     if (!videoId) throw new Error('Brak videoId');
@@ -269,7 +340,36 @@ ipcMain.handle('yt:download', async (_e, { videoId, title, exportMode }) => {
     // 2) konwersja do MP3 prosto do docelowego pliku
     const ffmpegExe = await getFfmpegExe();
     if (ffmpegExe) {
-      await execFileAsync(ffmpegExe, ['-y', '-hide_banner', '-loglevel', 'error', '-i', src, '-codec:a', 'libmp3lame', '-q:a', '2', outFile], { timeout: 180000 });
+      // okładka do MP3 jako attached picture — pobieramy miniaturkę do temp,
+      // a ffmpeg dokleja ją jako drugą ścieżkę (mjpeg + comment="Cover (front)").
+      // Fallbacki: jeśli podany URL nie zadziała, próbujemy i.ytimg.com.
+      let coverPath = null;
+      if (!exportMode) {
+        const coverUrls = [
+          thumbnail,
+          `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`,
+          `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+        ].filter(Boolean);
+        for (const u of coverUrls) {
+          try {
+            const res = await net.fetch(String(u));
+            if (!res.ok) continue;
+            const buf = Buffer.from(await res.arrayBuffer());
+            if (buf.length <= 2000) continue;
+            coverPath = path.join(tmpDir, 'cover.jpg');
+            fs.writeFileSync(coverPath, buf);
+            break;
+          } catch (_) {}
+        }
+      }
+      const ffArgs = ['-y', '-hide_banner', '-loglevel', 'error', '-i', src];
+      if (coverPath) {
+        ffArgs.push('-i', coverPath, '-map', '0:a', '-map', '1:v',
+          '-c:v', 'mjpeg', '-id3v2_version', '3',
+          '-metadata:s:v', 'comment=Cover (front)', '-disposition:v:0', 'attached_pic');
+      }
+      ffArgs.push('-codec:a', 'libmp3lame', '-q:a', '2', outFile);
+      await execFileAsync(ffmpegExe, ffArgs, { timeout: 180000 });
     } else if (/\.mp3$/i.test(src)) {
       fs.copyFileSync(src, outFile);
     } else {
