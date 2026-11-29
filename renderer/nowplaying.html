@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bluetube — now playing</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; background: transparent; overflow: hidden; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; }
+
+    /* stage = rozmiar źródła w OBS; wymiary w container query units —
+       widget skaluje się proporcjonalnie do dowolnego Width/Height */
+    #stage { position: fixed; inset: 0; container-type: size; }
+    #card {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; gap: 3.5cqw;
+      padding: 4cqh 5cqw;
+      border-radius: 2.6cqh;
+      background: linear-gradient(115deg, rgba(9,20,46,.94) 0%, rgba(13,28,60,.9) 55%, rgba(23,42,84,.92) 100%);
+      border: 1px solid rgba(125,190,255,.28);
+      box-shadow: 0 16px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(160,210,255,.12), 0 0 34px rgba(56,189,248,.1);
+      color: #eef6ff;
+      overflow: hidden;
+    }
+    #card::before {
+      content: ''; position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(60% 120% at 85% -10%, rgba(56,189,248,.16), transparent 60%);
+    }
+    #card[data-theme="minimal"] {
+      background: transparent; border-color: transparent;
+      box-shadow: none;
+    }
+    #card[data-theme="minimal"]::before { display: none; }
+    #card[data-theme="neon"] {
+      border-color: var(--acc, #38bdf8);
+      box-shadow: 0 0 30px var(--acc, #38bdf8), 0 0 60px color-mix(in srgb, var(--acc, #38bdf8) 40%, transparent), 0 16px 50px rgba(0,0,0,.55);
+    }
+
+    #art {
+      height: 76%; aspect-ratio: 1; flex: none; border-radius: 24%; object-fit: cover;
+      background: rgba(47,143,255,.18); border: 1px solid rgba(125,190,255,.3);
+      box-shadow: 0 8px 22px rgba(0,0,0,.5), 0 0 18px rgba(56,189,248,.18);
+    }
+
+    /* equalizer */
+    #eq { display: none; align-items: flex-end; gap: 0.55cqw; height: 10cqh; flex: none; }
+    #eq.on { display: flex; }
+    #eq i {
+      width: 0.85cqw; min-width: 2px; border-radius: 2px;
+      background: linear-gradient(180deg, var(--acc, #38bdf8), #a78bfa);
+      box-shadow: 0 0 8px var(--acc, #38bdf8);
+      animation: eqb 0.85s ease-in-out infinite;
+    }
+    #eq i:nth-child(1) { animation-delay: 0s; }
+    #eq i:nth-child(2) { animation-delay: .18s; }
+    #eq i:nth-child(3) { animation-delay: .34s; }
+    #eq i:nth-child(4) { animation-delay: .1s; }
+    #eq i:nth-child(5) { animation-delay: .26s; }
+    @keyframes eqb { 0%, 100% { height: 28%; } 50% { height: 100%; } }
+    #card.paused #eq i { animation-play-state: paused; height: 28%; }
+
+    #meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0.7cqh; }
+    #title {
+      font-size: 13.5cqh; font-weight: 700; line-height: 1.15; letter-spacing: .1px; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    #artist {
+      font-size: 10cqh; color: #9cc0ee; line-height: 1.2; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
+    }
+    #time {
+      display: none; font-size: 8.5cqh; font-weight: 600; line-height: 1.2;
+      color: var(--acc, #38bdf8); font-variant-numeric: tabular-nums;
+      text-shadow: 0 0 10px color-mix(in srgb, var(--acc, #38bdf8) 55%, transparent);
+    }
+    #time.on { display: block; }
+
+    #bar {
+      position: absolute; left: 5cqw; right: 5cqw; bottom: 4.5cqh;
+      height: max(2px, 0.9cqh);
+      border-radius: 3px; background: rgba(125,190,255,.16); overflow: hidden;
+    }
+    #fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, var(--acc, #38bdf8), #a78bfa);
+      box-shadow: 0 0 10px var(--acc, #38bdf8);
+      transition: width .25s linear;
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div id="card">
+      <img id="art" alt="" />
+      <div id="eq"><i></i><i></i><i></i><i></i><i></i></div>
+      <div id="meta">
+        <div id="title">bluetube music</div>
+        <div id="artist">—</div>
+        <div id="time">0:00 / 0:00</div>
+      </div>
+      <div id="bar"><div id="fill"></div></div>
+    </div>
+  </div>
+  <script src="nowplaying.js"></script>
+</body>
+</html>

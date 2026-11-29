@@ -1,0 +1,34 @@
+/* bluetube music — ustawienia użytkownika (localStorage) */
+(() => {
+  const KEY = 'bluetube:settings';
+  const DEFAULTS = {
+    lang: 'auto', // auto | pl | en
+    discord: { enabled: true, clientId: '' },
+    playback: { volume: 80 },
+    appearance: { bg: true, viz: true, cracks: false, bgStyle: 'aurora' },
+    widget: { enabled: false, cover: true, artist: true, progress: true, time: true, eq: true, accent: '#38bdf8', scale: 1, theme: 'glass' },
+  };
+
+  const merge = (base, patch) => {
+    const out = { ...base };
+    for (const k of Object.keys(patch || {})) {
+      const v = patch[k];
+      out[k] = (v && typeof v === 'object' && !Array.isArray(v) && base[k] && typeof base[k] === 'object')
+        ? { ...base[k], ...v }
+        : v;
+    }
+    return out;
+  };
+
+  window.getSettings = () => {
+    let stored = {};
+    try { stored = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) {}
+    return merge(DEFAULTS, stored);
+  };
+
+  window.saveSettings = (patch) => {
+    const next = merge(window.getSettings(), patch);
+    try { localStorage.setItem(KEY, JSON.stringify(next)); } catch (_) {}
+    return next;
+  };
+})();

@@ -14,6 +14,8 @@
       <span class="tb-title">bluetube music</span>
     </div>
     <div class="tb-controls">
+      <button id="tbBack" class="tb-btn" data-i18n-title="navBack" title="Wstecz">‹</button>
+      <button id="tbFwd" class="tb-btn" data-i18n-title="navFwd" title="Dalej">›</button>
       <button id="tbMin" class="tb-btn" data-i18n-title="minimize" title="Minimalizuj">–</button>
       <button id="tbMax" class="tb-btn" data-i18n-title="maximize" title="Maksymalizuj">▢</button>
       <button id="tbClose" class="tb-btn tb-close" data-i18n-title="closeWin" title="Zamknij">✕</button>
@@ -32,6 +34,7 @@
         <button class="nav-item" data-view="liked"><i>♡</i><span data-i18n="nav_liked">Polubione</span></button>
         <button class="nav-item" data-view="history"><i>◷</i><span data-i18n="nav_history">Historia</span></button>
         <button class="nav-item" data-view="downloads"><i>⤓</i><span data-i18n="nav_downloads">Pobrane</span></button>
+        <button class="nav-item" data-view="settings"><i>⚙</i><span data-i18n="nav_settings">Ustawienia</span></button>
       </nav>
       <div class="account" id="accountBox">
         <div id="avatar" class="avatar">?</div>
@@ -97,6 +100,7 @@
         <span id="duration">0:00</span>
       </div>
       <canvas id="viz" class="viz" aria-hidden="true"></canvas>
+      <canvas id="crackCv" aria-hidden="true"></canvas>
     </div>
 
     <div class="player-right">
@@ -149,8 +153,45 @@
     </div>
   </div>
 
+  <div id="widgetModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box modal-wide widget-modal">
+      <h3 data-i18n="setWidget">Widget Now Playing</h3>
+      <p class="set-desc" data-i18n="setWidgetPreview">Podgląd na żywo — edycja działa od razu.</p>
+      <div class="widget-preview"><iframe id="widgetFrame" title="widget preview"></iframe></div>
+      <p class="set-desc" id="wObsSize" style="margin:-8px 0 14px"></p>
+      <div class="widget-opts">
+        <div class="widget-opts-col">
+          <label class="set-check"><input type="checkbox" id="wCover" /> <span data-i18n="setWidgetCover">Okładka</span></label>
+          <label class="set-check"><input type="checkbox" id="wArtist" /> <span data-i18n="setWidgetArtist">Artysta</span></label>
+          <label class="set-check"><input type="checkbox" id="wProgress" /> <span data-i18n="setWidgetProgress">Pasek postępu</span></label>
+          <label class="set-check"><input type="checkbox" id="wTime" /> <span data-i18n="setWidgetTime">Czas odtwarzania</span></label>
+          <label class="set-check"><input type="checkbox" id="wEq" /> <span data-i18n="setWidgetEq">Animowany equalizer</span></label>
+        </div>
+        <div class="widget-opts-col">
+          <div class="set-row"><label for="wTheme" data-i18n="setTheme">Motyw</label>
+            <select id="wTheme" class="set-input">
+              <option value="glass" data-i18n="themeGlass">Szkło</option>
+              <option value="minimal" data-i18n="themeMinimal">Minimalny</option>
+              <option value="neon" data-i18n="themeNeon">Neon</option>
+            </select>
+          </div>
+          <div class="set-row"><label for="wAccent" data-i18n="setWidgetAccent">Kolor akcentu</label>
+            <input id="wAccent" type="color" class="set-color" value="#38bdf8" />
+          </div>
+          <div class="set-row"><label for="wScale" data-i18n="setWidgetScale">Rozmiar</label><span class="set-val" id="wScaleVal">100%</span></div>
+          <input id="wScale" class="set-range" type="range" min="60" max="160" step="10" value="100" />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="widgetClose" class="btn btn-primary" data-i18n="widgetDone">Gotowe</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
   <audio id="audio" preload="auto"></audio>
+  <script src="settings.js"></script>
   <script src="i18n.js"></script>
   <script src="app.js"></script>
   <script src="fx.js"></script>
