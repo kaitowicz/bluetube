@@ -110,6 +110,7 @@ body::after{
 .account-info{min-width:0;flex:1}
 .account-info strong{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .account-info small{color:var(--muted);font-size:11px}
+.account.loading .avatar,.account.loading .account-info{opacity:.55;animation:pulse 1.2s ease-in-out infinite}
 .avatar img{width:100%;height:100%;object-fit:cover;border-radius:50%}
 
 /* Modal */
@@ -283,6 +284,13 @@ body::after{
 }
 .row:hover .row-more,.row .row-more:focus-visible{opacity:1}
 .row-more:hover{background:rgba(56,189,248,.18);color:#fff;transform:scale(1.12)}
+.row .row-del{
+  opacity:0;width:30px;height:30px;border-radius:9px;flex:none;
+  display:grid;place-items:center;color:var(--muted);font-size:15px;
+  transition:opacity .15s,background .15s,color .15s,transform .15s;
+}
+.row:hover .row-del,.row .row-del:focus-visible{opacity:1}
+.row-del:hover{background:rgba(248,113,113,.18);color:#f87171;transform:scale(1.12)}
 
 /* Context menu */
 .ctx-menu{

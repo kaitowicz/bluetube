@@ -2,8 +2,8 @@
 (function () {
   const dict = {
     pl: {
-      nav_home: 'Home', nav_search: 'Szukaj', nav_playlists: 'Playlisty', nav_liked: 'Polubione', nav_history: 'Historia',
-      guest: 'Gość', signedIn: 'Zalogowany', signedOut: 'Niezalogowany',
+      nav_home: 'Home', nav_search: 'Szukaj', nav_playlists: 'Playlisty', nav_liked: 'Polubione', nav_history: 'Historia', nav_downloads: 'Pobrane',
+      guest: 'Gość', signedIn: 'Zalogowany', signedOut: 'Niezalogowany', loadingAccount: 'Wczytywanie konta…',
       login: 'Zaloguj', logout: 'Wyloguj',
       searchPlaceholder: 'Szukaj utworu, artysty, albumu, playlisty…',
       queue: 'Kolejka', queueEmpty: 'Kolejka jest pusta.', clear: 'Wyczyść', remove: 'Usuń',
@@ -43,10 +43,13 @@
       download: 'Pobierz', exportMp3: 'Eksportuj MP3…', downloading: 'Pobieranie…',
       downloadDone: 'Zapisano na dysku', downloadFailed: 'Pobieranie nie powiodło się',
       newPlaylistPh: 'Nazwa nowej playlisty', createAndAdd: 'Utwórz i dodaj', selectPlaylist: 'Wybierz playlistę',
+      downloadsTitle: 'Pobrane utwory', downloadsSub: ({ n }) => `${n} ${n === 1 ? 'plik MP3' : n < 5 ? 'pliki MP3' : 'plików MP3'} w folderze Muzyka\\bluetube.`,
+      noDownloads: 'Brak pobranych utworów. Użyj menu ⋯ przy utworze i wybierz „Pobierz” lub „Eksportuj MP3”.',
+      openFolder: 'Otwórz folder',
     },
     en: {
-      nav_home: 'Home', nav_search: 'Search', nav_playlists: 'Playlists', nav_liked: 'Liked', nav_history: 'History',
-      guest: 'Guest', signedIn: 'Signed in', signedOut: 'Not signed in',
+      nav_home: 'Home', nav_search: 'Search', nav_playlists: 'Playlists', nav_liked: 'Liked', nav_history: 'History', nav_downloads: 'Downloads',
+      guest: 'Guest', signedIn: 'Signed in', signedOut: 'Not signed in', loadingAccount: 'Loading account…',
       login: 'Sign in', logout: 'Sign out',
       searchPlaceholder: 'Search for a song, artist, album, playlist…',
       queue: 'Queue', queueEmpty: 'Queue is empty.', clear: 'Clear', remove: 'Remove',
@@ -86,6 +89,9 @@
       download: 'Download', exportMp3: 'Export MP3…', downloading: 'Downloading…',
       downloadFailed: 'Download failed', downloadDone: 'Saved to disk',
       newPlaylistPh: 'New playlist name', createAndAdd: 'Create & add', selectPlaylist: 'Select a playlist',
+      downloadsTitle: 'Downloaded songs', downloadsSub: ({ n }) => `${n} MP3 file${n === 1 ? '' : 's'} in the Music\\bluetube folder.`,
+      noDownloads: 'No downloaded tracks yet. Use the ⋯ menu on a track and choose "Download" or "Export MP3".',
+      openFolder: 'Open folder',
     },
   };
 

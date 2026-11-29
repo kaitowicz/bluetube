@@ -3,6 +3,7 @@ const fs = require('fs');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
 const { promisify } = require('util');
+const { pathToFileURL } = require('url');
 const { app, BrowserWindow, ipcMain, session, net, shell, dialog } = require('electron');
 const { YTMusic, extractVisitorData } = require('yt-music-node');
 
@@ -272,6 +273,38 @@ ipcMain.handle('yt:download', async (_e, { videoId, title, exportMode }) => {
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+});
+const downloadsDir = () => path.join(app.getPath('music'), 'bluetube');
+const parseDownloadName = (file) => {
+  const base = file.replace(/\.mp3$/i, '');
+  const m = base.match(/^(.*?)\s*\[([^\]]+)\]$/);
+  return { title: (m ? m[1] : base).trim() || file, videoId: m ? m[2] : '' };
+};
+ipcMain.handle('yt:downloads', () => {
+  const dir = downloadsDir();
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter((f) => /\.mp3$/i.test(f))
+    .map((f) => {
+      const full = path.join(dir, f);
+      const { title, videoId } = parseDownloadName(f);
+      return {
+        title, videoId, file: full, size: fs.statSync(full).size, mtime: fs.statSync(full).mtimeMs,
+        url: pathToFileURL(full).href,
+      };
+    })
+    .sort((a, b) => b.mtime - a.mtime);
+});
+ipcMain.handle('yt:download-delete', (_e, file) => {
+  const dir = downloadsDir();
+  if (!file || !file.startsWith(dir + path.sep)) throw new Error('Nieprawidłowa ścieżka');
+  shell.trashItem(file);
+  return true;
+});
+ipcMain.handle('yt:downloads-open', () => {
+  fs.mkdirSync(downloadsDir(), { recursive: true });
+  shell.openPath(downloadsDir());
+  return true;
 });
 ipcMain.handle('yt:history', () => safeCall(async () => (await client()).getHistory().then((items) => items.slice(0, 60).map(simplify))));
 const streamCache = new Map();
