@@ -1,22 +1,25 @@
-# YouTube Music — niebieski klient desktop
+# bluetube music — nieoficjalny klient YouTube Music
 
-Nieoficjalny klient desktopowy dla YouTube Music w ciemnoniebieskim, w pełni własnym layoucie. Zbudowany na Electronie.
+Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie. Open source na AGPL-3.0.
 
 ## Funkcje
 
-- Home, szukajka z podpowiedziami na żywo, playlisty, polubione utwory i historia
-- Albumy, playlisty i radio z YouTube Music
+- Home, wyszukiwarka z podpowiedziami, playlisty, polubione utwory i historia z YouTube Music
+- Albumy, playlisty i radio generowane przez YouTube Music
 - Odtwarzanie audio przez yt-dlp (bez osadzania wideo)
+- **Pobieranie utworów do MP3** — wbudowane, bez dodatkowych narzędzi
+- Zakładka **Pobrane** — odtwarzanie zapisanych plików MP3, usuwanie, otwieranie folderu
 - Kolejka z odtwarzaniem, losowością, powtarzaniem, usuwaniem i zmianą kolejności (drag & drop)
 - Pasek postępu z przewijaniem, głośność, wyciszenie
 - Logowanie Google/YouTube Music w oknie przeglądarki
 - Obsługa klawiszy multimedialnych i Bluetooth (Media Session)
+- Teksty piosenek z podświetlaniem linii
+- Pamięć ostatniego utworu i cache zakładek
 
-## Wymagania
+## Wymagania (rozwój)
 
 - Node.js
-- Python z `yt-dlp` (`pip install yt-dlp`) do strumieni audio
-- Electron pobierze się automatycznie przy `npm install` (można użyć mirror, patrz niżej)
+- Python z `yt-dlp` (`pip install yt-dlp`) — tylko jako fallback, gdy brak bundlowanych binarek
 
 ## Uruchomienie
 
@@ -25,10 +28,29 @@ npm install
 npm start
 ```
 
-Przy pierwszym `npm install` Electron może pobierać binarkę długo. Mirror:
+## Budowanie instalatora (Windows)
+
+`npm run dist` używa lokalnych binarek z `vendor/` (katalog jest w `.gitignore` — nie trafia do repo):
+
+```
+vendor/
+  electron/     # rozpakowany electron-vX-win32-x64.zip
+  bin/
+    yt-dlp.exe  # https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe
+    ffmpeg.exe  # https://johnvansickle.com/ffmpeg/ (build essentials, win64)
+```
+
+Jeśli `vendor/electron` nie istnieje, electron-builder spróbuje pobrać Electrona sam:
 
 ```bash
-ELECTRON_MIRROR=https://cdn.npmmirror.com/binaries/electron/ npm install
+ELECTRON_MIRROR=https://cdn.npmmirror.com/binaries/electron/ npm run dist
+```
+
+Po zbudowaniu `dist/win-unpacked` warto nadać EXE metadane (wersja, ikona):
+
+```bash
+node patch-exe.js "dist/win-unpacked/bluetube music.exe"
+npx electron-builder --prepackaged "dist/win-unpacked" --win nsis portable
 ```
 
 ## Licencja
@@ -38,7 +60,3 @@ Kod jest objęty licencją [GNU AGPL-3.0](LICENSE) (tylko ta wersja, bez "or lat
 - Możesz swobodnie przeglądać kod, forkować go i dodawać własne funkcje.
 - Jeśli dystrybuujesz zmodyfikowaną wersję (binarka, instalator, fork na GitHubie), musisz udostępnić jej pełne źródła na tej samej licencji AGPL-3.0.
 - Nie wolno używać kodu do budowania zamkniętych, komercyjnych narzędzi bez publikacji źródeł.
-
-## Uwagi
-
-To nieoficjalny klient. Korzystanie z YouTube Music API i yt-dlp może podlegać regulaminowi YouTube/Google.
