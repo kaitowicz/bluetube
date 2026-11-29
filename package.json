@@ -6,7 +6,41 @@
   "main": "main.js",
   "scripts": {
     "start": "node start.js",
-    "dev": "node start.js"
+    "dev": "node start.js",
+    "dist": "electron-builder"
+  },
+  "build": {
+    "appId": "com.kaitowicz.bluetube",
+    "electronDist": "vendor/electron",
+    "disableAsarIntegrity": true,
+    "productName": "bluetube music",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "icon.ico",
+      "icon.png",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "bluetube music"
+    },
+    "portable": {
+      "artifactName": "bluetube-music-${version}-portable.exe"
+    }
   },
   "keywords": [
     "youtube-music",
@@ -17,7 +51,10 @@
   "license": "AGPL-3.0-only",
   "type": "commonjs",
   "dependencies": {
-    "electron": "^45.5.0",
     "yt-music-node": "^0.1.2"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
   }
 }

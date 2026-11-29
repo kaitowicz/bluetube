@@ -89,6 +89,7 @@ async function view(name) {
     if (name === 'playlists') return renderPlaylists();
     if (name === 'liked') return renderLiked();
     if (name === 'history') return renderHistory();
+    if (name === 'downloads') return renderDownloads();
     if (name === 'search') return renderSearchPrompt();
   } catch (err) {
     content.innerHTML = `<div class="empty">${safe(err.message)}</div>`;
@@ -177,6 +178,60 @@ async function renderHistory() {
     ${items.length ? `<div class="row-list">${items.map((t) => rowHtml(t, { playing: isCurrent(t) })).join('')}</div>` : `<div class="empty">${safe(t('noHistory'))}</div>`}
   `;
   bindQueueRows(items);
+}
+
+const fmtSize = (bytes) => {
+  if (!bytes) return '';
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+async function renderDownloads() {
+  const files = await ytmusic.downloads();
+  const items = files.map((f) => ({
+    videoId: f.videoId || '',
+    title: f.title,
+    artist: '',
+    thumbnail: '',
+    duration: fmtSize(f.size),
+    localUrl: f.url,
+    file: f.file,
+    size: f.size,
+    mtime: f.mtime,
+  }));
+  content.innerHTML = `
+    <div class="hero">
+      <div><h1>${safe(t('downloadsTitle'))}</h1><p>${safe(t('downloadsSub', { n: files.length }))}</p></div>
+      <button class="btn btn-ghost" id="openDlFolder">▤ ${safe(t('openFolder'))}</button>
+    </div>
+    ${files.length ? `<div class="row-list">${files.map((f, i) => `
+      <article class="row" data-i="${i}">
+        <div class="row-main" style="display:flex;align-items:center;gap:15px;min-width:0;flex:1">
+          <span style="width:56px;height:56px;flex:none;border-radius:10px;background:linear-gradient(135deg,rgba(56,189,248,.25),rgba(47,143,255,.15));border:1px solid var(--line);display:grid;place-items:center;font-size:22px">♫</span>
+          <div style="min-width:0">
+            <div class="row-title">${safe(f.title)}</div>
+            <div class="row-sub">MP3 · ${safe(fmtSize(f.size))} · ${safe(new Date(f.mtime).toLocaleDateString())}</div>
+          </div>
+        </div>
+        <span class="row-dur">${safe(f.videoId ? 'YT' : '')}</span>
+        <button class="row-del" data-i="${i}" title="${safe(t('remove'))}">✕</button>
+        <span class="row-play">▶</span>
+      </article>`).join('')}</div>` : `<div class="empty">${safe(t('noDownloads'))}</div>`}
+  `;
+  $('#openDlFolder').onclick = () => ytmusic.openDownloads();
+  content.querySelectorAll('.row').forEach((el) => {
+    const i = Number(el.dataset.i);
+    el.onclick = async (e) => {
+      if (e.target.closest('.row-del')) {
+        const f = files[i];
+        if (!f) return;
+        try { await ytmusic.deleteDownload(f.file); renderDownloads(); }
+        catch (err) { toast(err.message || t('error')); }
+        return;
+      }
+      playQueue(items, i);
+    };
+  });
 }
 
 function renderSearchPrompt() {
@@ -313,7 +368,7 @@ function fmt(sec) {
 
 async function playQueue(tracks, start = 0) {
   if (!switchReady()) return;
-  state.queue = (tracks || []).filter((t) => t.videoId);
+  state.queue = (tracks || []).filter((t) => t.videoId || t.localUrl);
   if (!state.queue.length) return;
   state.index = Math.max(0, Math.min(start, state.queue.length - 1));
   if (state.shuffle) state.index = Math.floor(Math.random() * state.queue.length);
@@ -363,7 +418,7 @@ async function loadCurrent() {
   const switchTimer = noSwitchFx ? null : setTimeout(() => { if (seq === loadSeq) showSwitchUI(prevItem, item); }, 40);
   document.querySelector('.player').classList.add('loading');
   try {
-    const url = await ytmusic.stream(item.videoId);
+    const url = item.localUrl || await ytmusic.stream(item.videoId);
     if (seq !== loadSeq) return;
     const prevEl = audio;
     const nextEl = prevEl === audioA ? audioB : audioA;
@@ -381,7 +436,7 @@ async function loadCurrent() {
     if (seq !== loadSeq) { nextEl.pause(); return; }
     audio = nextEl;
     xfadeBar.classList.add('hidden');
-    ytmusic.trackPlay?.(item.videoId).catch(() => {});
+    if (item.videoId) ytmusic.trackPlay?.(item.videoId).catch(() => {});
 
     $('#title').textContent = item.title || t('untitled');
     $('#artist').textContent = artistOf(item);
@@ -945,7 +1000,7 @@ const persistState = () => {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       queue: state.queue.map((t) => ({
         videoId: t.videoId, title: t.title, artist: artistOf(t),
-        thumbnail: thumb(t), duration: durOf(t), liked: !!t.liked,
+        thumbnail: thumb(t), duration: durOf(t), liked: !!t.liked, localUrl: t.localUrl,
       })),
       index: state.index,
       time: audio.currentTime || 0,
@@ -1053,6 +1108,7 @@ document.querySelectorAll('.nav-item').forEach((b) => { b.onclick = () => view(b
 
 /* account */
 const setAccount = (account) => {
+  $('#accountBox')?.classList.remove('loading');
   const name = account?.accountName || account?.name || t('guest');
   const photo = account?.accountPhotoUrl || '';
   $('#accountName').textContent = name;
@@ -1114,6 +1170,9 @@ applyAutoScale();
 
 /* init */
 (async () => {
+  const accountBox = $('#accountBox');
+  accountBox?.classList.add('loading');
+  $('#accountStatus').textContent = t('loadingAccount');
   setAccount(await ytmusic.account());
   const restored = await restoreLast();
   if (!restored) view('home');
