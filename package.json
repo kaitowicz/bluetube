@@ -1,0 +1,23 @@
+{
+  "name": "bluetube-music",
+  "productName": "bluetube music",
+  "version": "1.0.0",
+  "description": "bluetube music — klient YouTube Music na desktop",
+  "main": "main.js",
+  "scripts": {
+    "start": "node start.js",
+    "dev": "node start.js"
+  },
+  "keywords": [
+    "youtube-music",
+    "electron",
+    "desktop"
+  ],
+  "author": "",
+  "license": "AGPL-3.0-only",
+  "type": "commonjs",
+  "dependencies": {
+    "electron": "^45.5.0",
+    "yt-music-node": "^0.1.2"
+  }
+}

@@ -1,0 +1,431 @@
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { execFile, spawn } = require('child_process');
+const { promisify } = require('util');
+const { app, BrowserWindow, ipcMain, session, net, shell, dialog } = require('electron');
+const { YTMusic, extractVisitorData } = require('yt-music-node');
+
+const execFileAsync = promisify(execFile);
+
+let mainWindow;
+let ytmusic;
+let currentAccount = null;
+let loginWindow = null;
+let loginCookieHandler = null;
+let loginBusy = false;
+let loginSession = null;
+const LOGIN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36';
+// osobna sesja w pamięci dla okna logowania — zawsze czyste logowanie Google,
+// bez zapamiętanych kont i innych danych logowania
+const getLoginSession = () => {
+  if (!loginSession) {
+    loginSession = session.fromPartition('login');
+    loginSession.webRequest.onBeforeSendHeaders((details, callback) => {
+      callback({ requestHeaders: { ...details.requestHeaders, 'User-Agent': LOGIN_UA } });
+    });
+  }
+  return loginSession;
+};
+const authFile = path.join(app.getPath('userData'), 'account.json');
+let visitorDataPromise;
+const getVisitorData = () => {
+  visitorDataPromise ||= net.fetch('https://music.youtube.com', { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36' } })
+    .then(async (res) => {
+      const html = await res.text();
+      return extractVisitorData(html) || html.match(/["']VISITOR_DATA["']\s*:\s*["']([^"']+)["']/)?.[1] || 'test';
+    })
+    .catch(() => 'test');
+  return visitorDataPromise;
+};
+
+const createWindow = () => {
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 960,
+    minHeight: 650,
+    icon: path.join(__dirname, 'icon.ico'),
+    backgroundColor: '#071b3c',
+    frame: false,
+    thickFrame: true,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+      autoplayPolicy: 'no-user-gesture-required',
+    },
+  });
+  mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  mainWindow.on('maximize', () => mainWindow.webContents.send('win:max-state', true));
+  mainWindow.on('unmaximize', () => mainWindow.webContents.send('win:max-state', false));
+};
+
+ipcMain.handle('win:minimize', () => mainWindow?.minimize());
+ipcMain.handle('win:toggle-maximize', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  else mainWindow.maximize();
+});
+ipcMain.handle('win:close', () => mainWindow?.close());
+
+const client = async () => {
+  if (!ytmusic) {
+    const visitorData = await getVisitorData();
+    const options = { timeoutMs: 60000, retry: 2, ...(visitorData ? { visitorData } : {}) };
+    try {
+      if (fs.existsSync(authFile)) ytmusic = await YTMusic.fromAuthFile(authFile, options);
+      else ytmusic = new YTMusic(options);
+    } catch (e) {
+      fs.unlinkSync(authFile);
+      ytmusic = new YTMusic(options);
+    }
+  }
+  return ytmusic;
+};
+
+const safeCall = async (fn) => {
+  try { return await fn(); }
+  catch (error) {
+    throw new Error(error?.message || 'Nie udało się pobrać danych z YouTube Music.');
+  }
+};
+
+const flatten = (items = [], result = []) => {
+  for (const item of items) {
+    if (item && typeof item === 'object') {
+      if (!Array.isArray(item) && item.title) result.push(item);
+      if (Array.isArray(item.items)) flatten(item.items, result);
+      if (Array.isArray(item.contents)) flatten(item.contents, result);
+      if (item.thumbnail && !item.thumbnails && !result.includes(item)) result.push(item);
+    }
+  }
+  return result;
+};
+
+const simplify = (item = {}) => ({
+  id: item.videoId || item.browseId || item.playlistId || item.channelId || '',
+  type: item.resultType || item.item_type || (item.videoId ? 'video' : item.playlistId ? 'playlist' : item.channelId ? 'artist' : 'item'),
+  title: item.title || 'Bez tytułu',
+  artist: item.artists?.[0]?.name || item.author?.name || item.author || item.album?.name || '',
+  duration: item.length || item.duration_seconds ? `${Math.floor((item.duration_seconds || 0) / 60)}:${String((item.duration_seconds || 0) % 60).padStart(2, '0')}` : item.length || '',
+  thumbnail: item.thumbnail?.[0]?.url || item.thumbnails?.[0]?.url || '',
+  views: item.views || '',
+  videoId: item.videoId || '',
+  playlistId: item.playlistId || item.browseId || '',
+  channelId: item.channelId || '',
+  liked: item.likeStatus === 'LIKE' || !!item.liked,
+});
+
+app.whenReady().then(async () => {
+  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    callback({ requestHeaders: { ...details.requestHeaders, 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36' } });
+  });
+  await client();
+  createWindow();
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+
+ipcMain.handle('yt:home', () => safeCall(async () => {
+  const sections = await (await client()).getHome({ limit: 8 });
+  return (Array.isArray(sections) ? sections : [])
+    .map((s) => ({ title: s?.title || '', items: flatten([s]).filter((i) => i !== s).map(simplify).filter((i) => i.id) }))
+    .filter((s) => s.items.length);
+}));
+ipcMain.handle('yt:search', (_e, query) => safeCall(async () => (await client()).search(query, { limit: 30 }).then(flatten).then((items) => items.map(simplify))));
+ipcMain.handle('yt:playlists', () => safeCall(async () => (await client()).getLibraryPlaylists({ limit: 30 }).then((items) => items.map(simplify))));
+ipcMain.handle('yt:playlist', (_e, id) => safeCall(async () => (await client()).getPlaylist(id, { limit: 200 }).then((p) => ({ ...simplify(p), tracks: (p.tracks || []).map(simplify) }))));
+ipcMain.handle('yt:album', (_e, id) => safeCall(async () => {
+  const y = await client();
+  const browseId = String(id).startsWith('OLAK') ? await y.getAlbumBrowseId(id) : id;
+  const album = await y.getAlbum(browseId);
+  return { ...simplify(album), tracks: (album.tracks || []).map(simplify) };
+}));
+ipcMain.handle('yt:liked', () => safeCall(async () => (await client()).getLikedSongs({ limit: 200 }).then((p) => ({ ...simplify(p), tracks: (p.tracks || []).map(simplify) }))));
+ipcMain.handle('yt:up-next', (_e, videoId) => safeCall(async () => {
+  const p = await (await client()).getWatchPlaylist({ videoId });
+  return {
+    tracks: (p.tracks || []).map(simplify),
+    lyricsId: p.lyrics || null,
+    relatedId: p.related || null,
+  };
+}));
+ipcMain.handle('yt:watch-info', (_e, videoId) => safeCall(async () => {
+  const p = await (await client()).getWatchPlaylist({ videoId });
+  return { lyricsId: p.lyrics || null, relatedId: p.related || null };
+}));
+ipcMain.handle('yt:artist', (_e, channelId) => safeCall(async () => {
+  const a = await (await client()).getArtist(channelId);
+  const sec = (s) => (s?.results || []).map(simplify);
+  const thumbs = a.thumbnails || [];
+  return {
+    name: a.name || 'Artysta',
+    thumbnail: thumbs[thumbs.length - 1]?.url || thumbs[0]?.url || '',
+    monthlyListeners: a.monthlyListeners || '',
+    subscribers: a.subscribers || '',
+    songs: (a.songs?.results || []).map(simplify),
+    albums: sec(a.albums),
+    videos: sec(a.videos),
+    related: (a.related?.results || []).map((r) => ({ ...simplify(r), channelId: r.browseId || '' })),
+  };
+}));
+ipcMain.handle('yt:lyrics', (_e, browseId) => safeCall(async () => {
+  const y = await client();
+  let l = null;
+  try { l = await y.getLyrics(browseId, { timestamps: true }); }
+  catch (_) { l = await y.getLyrics(browseId); }
+  if (!l) return null;
+  if (l.hasTimestamps) return { timed: l.lyrics };
+  return { plain: l.lyrics };
+}));
+ipcMain.handle('yt:rate', (_e, videoId, rating) => safeCall(async () => {
+  await (await client()).rateSong(videoId, rating);
+  return true;
+}));
+ipcMain.handle('yt:track-play', (_e, videoId) => safeCall(async () => {
+  const y = await client();
+  const song = await y.getSong(videoId);
+  if (song?.playbackTracking) await y.addHistoryItem({ playbackTracking: song.playbackTracking });
+  return true;
+}));
+ipcMain.handle('yt:add-to-playlist', (_e, playlistId, videoIds) => safeCall(async () => {
+  const res = await (await client()).addPlaylistItems(playlistId, { videoIds });
+  return res?.status || 'ok';
+}));
+ipcMain.handle('yt:create-playlist', (_e, title) => safeCall(async () => {
+  const res = await (await client()).createPlaylist(title, '', { privacyStatus: 'PRIVATE' });
+  return typeof res === 'string' ? res : (res?.playlistId || res?.id || res?.browseId || '');
+}));
+
+const getFfmpegExe = async () => {
+  try {
+    const { stdout } = await execFileAsync('python', ['-c', 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())'], { timeout: 15000 });
+    const exe = stdout.trim();
+    if (exe && fs.existsSync(exe)) return exe;
+  } catch (_) {}
+  return null;
+};
+
+const runYtDlp = (args, videoId) => new Promise((resolve, reject) => {
+  const proc = spawn('python', args, { windowsHide: true });
+  let errBuf = '';
+  const onData = (d) => {
+    const s = d.toString();
+    const m = s.match(/\[download\]\s+([\d.]+)%/);
+    if (m) mainWindow?.webContents.send('yt:dl-progress', { videoId, pct: parseFloat(m[1]) });
+  };
+  proc.stdout.on('data', onData);
+  proc.stderr.on('data', (d) => { onData(d); errBuf += d.toString(); });
+  proc.on('error', reject);
+  proc.on('close', (code) => {
+    if (code === 0) {
+      mainWindow?.webContents.send('yt:dl-progress', { videoId, pct: 100 });
+      resolve();
+    } else {
+      reject(new Error(errBuf.trim().split(/\r?\n/).filter(Boolean).pop() || `yt-dlp exit ${code}`));
+    }
+  });
+});
+
+ipcMain.handle('yt:download', async (_e, { videoId, title, exportMode }) => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bluetube-'));
+  try {
+    if (!videoId) throw new Error('Brak videoId');
+    const cleanTitle = String(title || videoId).replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || videoId;
+    let outFile;
+    if (exportMode) {
+      const res = await dialog.showSaveDialog(mainWindow, {
+        title: 'Eksportuj MP3',
+        defaultPath: path.join(app.getPath('music'), `${cleanTitle}.mp3`),
+        filters: [{ name: 'MP3', extensions: ['mp3'] }],
+      });
+      if (res.canceled || !res.filePath) return { canceled: true };
+      outFile = res.filePath.toLowerCase().endsWith('.mp3') ? res.filePath : `${res.filePath}.mp3`;
+    } else {
+      const outDir = path.join(app.getPath('music'), 'bluetube');
+      fs.mkdirSync(outDir, { recursive: true });
+      outFile = path.join(outDir, `${cleanTitle} [${videoId}].mp3`);
+    }
+    const url = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+    // 1) surowe audio do katalogu temp — stamtąd nie zostaje nic w Music
+    await runYtDlp(['-m', 'yt_dlp', '--newline', '--no-playlist', '--no-warnings', '-f', 'bestaudio/best', '-o', path.join(tmpDir, 'audio.%(ext)s'), url], videoId);
+    const src = fs.readdirSync(tmpDir).map((f) => path.join(tmpDir, f)).find((f) => /\.(webm|m4a|opus|ogg|mp4|aac|mp3|flac)$/i.test(f));
+    if (!src) throw new Error('yt-dlp nie zapisał pliku audio');
+    // 2) konwersja do MP3 prosto do docelowego pliku
+    const ffmpegExe = await getFfmpegExe();
+    if (ffmpegExe) {
+      await execFileAsync(ffmpegExe, ['-y', '-hide_banner', '-loglevel', 'error', '-i', src, '-codec:a', 'libmp3lame', '-q:a', '2', outFile], { timeout: 180000 });
+    } else if (/\.mp3$/i.test(src)) {
+      fs.copyFileSync(src, outFile);
+    } else {
+      throw new Error('Brak ffmpeg (imageio-ffmpeg) — nie można przekonwertować na MP3');
+    }
+    mainWindow?.webContents.send('yt:dl-progress', { videoId, pct: 100 });
+    return { ok: true, path: outFile };
+  } catch (error) {
+    throw new Error(`Pobieranie nie powiodło się: ${error?.message || error}`);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+ipcMain.handle('yt:history', () => safeCall(async () => (await client()).getHistory().then((items) => items.slice(0, 60).map(simplify))));
+const streamCache = new Map();
+const cacheStream = (videoId, url) => {
+  if (streamCache.size > 60) streamCache.delete(streamCache.keys().next().value);
+  streamCache.set(videoId, url);
+};
+const getStreamUrl = async (videoId, args) => {
+  const watchUrl = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+  const { stdout } = await execFileAsync('python', ['-m', 'yt_dlp', '--js-runtimes', 'node', '-g', '--no-playlist', '--no-warnings', ...args, '-f', 'bestaudio[ext=m4a]/bestaudio/best', watchUrl], { timeout: 90000, maxBuffer: 1024 * 1024 });
+  const audioUrl = stdout.trim().split(/\r?\n/)[0];
+  if (!audioUrl) throw new Error('yt-dlp nie zwrócił adresu audio');
+  return audioUrl;
+};
+ipcMain.handle('yt:stream', async (_e, videoId) => {
+  try {
+    if (streamCache.has(videoId)) return streamCache.get(videoId);
+    let audioUrl;
+    try {
+      audioUrl = await getStreamUrl(videoId, ['--extractor-args', 'youtube:player_client=android']);
+    } catch (_) {
+      audioUrl = await getStreamUrl(videoId, []);
+    }
+    cacheStream(videoId, audioUrl);
+    return audioUrl;
+  } catch (error) {
+    throw new Error(`Nie udało się pobrać strumienia audio: ${error?.message || error}`);
+  }
+});
+ipcMain.handle('yt:stream-prefetch', async (_e, videoId) => {
+  try {
+    if (!videoId || streamCache.has(videoId)) return true;
+    let audioUrl;
+    try {
+      audioUrl = await getStreamUrl(videoId, ['--extractor-args', 'youtube:player_client=android']);
+    } catch (_) {
+      audioUrl = await getStreamUrl(videoId, []);
+    }
+    cacheStream(videoId, audioUrl);
+    return true;
+  } catch (_) {
+    return false;
+  }
+});
+ipcMain.handle('yt:account', async () => {
+  try {
+    currentAccount = await (await client()).getAccountInfo();
+    return currentAccount;
+  } catch (_) {
+    return null;
+  }
+});
+const stopLoginWatch = () => {
+  if (loginCookieHandler && loginSession) {
+    loginSession.cookies.removeListener('changed', loginCookieHandler);
+    loginCookieHandler = null;
+  }
+  if (loginWindow && !loginWindow.isDestroyed()) loginWindow.close();
+  loginWindow = null;
+  loginBusy = false;
+};
+
+const authHeadersFromCookies = async () => {
+  const ls = getLoginSession();
+  const ytCookies = (await ls.cookies.get({ domain: 'youtube.com' })).map((c) => `${c.name}=${c.value}`);
+  const googleCookies = (await ls.cookies.get({ domain: 'google.com' })).map((c) => `${c.name}=${c.value}`);
+  const seen = new Set(ytCookies.map((part) => part.split('=')[0]));
+  return {
+    cookie: [...ytCookies, ...googleCookies.filter((part) => !seen.has(part.split('=')[0]))].join('; '),
+    'user-agent': LOGIN_UA,
+    origin: 'https://music.youtube.com',
+    referer: 'https://music.youtube.com/',
+  };
+};
+
+const tryFinishLogin = async () => {
+  if (loginBusy) return false;
+  loginBusy = true;
+  try {
+    const headers = await authHeadersFromCookies();
+    if (!headers.cookie.includes('SAPISID') && !headers.cookie.includes('LOGIN_INFO')) return false;
+    const visitorData = await getVisitorData();
+    const yt = new YTMusic({ auth: headers, timeoutMs: 60000, retry: 2, visitorData });
+    currentAccount = await yt.getAccountInfo();
+    fs.writeFileSync(authFile, JSON.stringify(headers));
+    ytmusic = yt;
+    stopLoginWatch();
+    mainWindow.webContents.send('yt:account-ready', currentAccount);
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    loginBusy = false;
+  }
+};
+
+ipcMain.handle('yt:login', async () => {
+  if (loginWindow && !loginWindow.isDestroyed()) {
+    loginWindow.focus();
+    return true;
+  }
+  const ls = getLoginSession();
+  await ls.clearStorageData();
+  loginWindow = new BrowserWindow({
+    width: 460,
+    height: 640,
+    parent: mainWindow,
+    modal: true,
+    title: 'Zaloguj się — bluetube music',
+    icon: path.join(__dirname, 'icon.ico'),
+    webPreferences: { contextIsolation: true, nodeIntegration: false, session: ls },
+  });
+  loginWindow.setMenuBarVisibility(false);
+  loginWindow.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  let harvestNavigated = false;
+  loginWindow.on('closed', () => {
+    if (loginCookieHandler && ls) {
+      ls.cookies.removeListener('changed', loginCookieHandler);
+      loginCookieHandler = null;
+    }
+    loginWindow = null;
+    loginBusy = false;
+  });
+  loginCookieHandler = (_event, cookie, _cause, removed) => {
+    if (removed) return;
+    if (!cookie.domain.includes('youtube.com') && !cookie.domain.includes('google.com')) return;
+    // po zalogowaniu do Google wskakujemy na music.youtube.com, żeby zebrać ciasteczka YT
+    if (!harvestNavigated && cookie.domain.includes('.google.com') && ['SID', 'HSID', 'SSID', 'APISID'].includes(cookie.name)) {
+      harvestNavigated = true;
+      setTimeout(() => {
+        if (loginWindow && !loginWindow.isDestroyed()) loginWindow.loadURL('https://music.youtube.com/');
+      }, 1200);
+      return;
+    }
+    tryFinishLogin();
+  };
+  ls.cookies.on('changed', loginCookieHandler);
+  loginWindow.webContents.on('did-stop-loading', () => {
+    const url = loginWindow?.webContents.getURL() || '';
+    if (url.includes('music.youtube.com')) setTimeout(tryFinishLogin, 1200);
+  });
+  loginWindow.loadURL('https://accounts.google.com/');
+  return true;
+});
+ipcMain.handle('yt:logout', async () => {
+  currentAccount = null;
+  stopLoginWatch();
+  try { fs.unlinkSync(authFile); } catch (_) {}
+  await session.defaultSession.clearStorageData({ storages: ['cookies'] });
+  if (loginSession) await loginSession.clearStorageData().catch(() => {});
+  const visitorData = await getVisitorData();
+  ytmusic = new YTMusic({ timeoutMs: 60000, retry: 2, visitorData });
+  return true;
+});
