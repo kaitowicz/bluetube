@@ -25,6 +25,9 @@
       "icon.png",
       "package.json"
     ],
+    "extraResources": [
+      { "from": "vendor/bin", "to": "bin" }
+    ],
     "win": {
       "target": [
         "nsis",

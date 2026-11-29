@@ -29,6 +29,27 @@ const artistOf = (item) => item.artists?.[0]?.name || item.artist || item.author
 const durOf = (item) => item.length || item.duration || '';
 const itemData = (item) => encodeURIComponent(JSON.stringify(item));
 
+/* ---------- Cache zakładek (localStorage + TTL, instant paint + refresh) ---------- */
+let activeView = 'home';
+const CACHE_PREFIX = 'bluetube:cache:';
+const VIEW_TTL = { home: 10 * 60e3, playlists: 10 * 60e3, liked: 3 * 60e3, history: 3 * 60e3, search: 5 * 60e3 };
+const cacheRead = (key) => {
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + key);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) { return null; }
+};
+const cacheWrite = (key, v) => {
+  try { localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ t: Date.now(), v })); } catch (_) {}
+};
+const cacheFresh = (key, ttl) => {
+  const c = cacheRead(key);
+  return c && Date.now() - c.t < ttl ? c.v : null;
+};
+const cacheClearAll = () => {
+  try { Object.keys(localStorage).filter((k) => k.startsWith(CACHE_PREFIX)).forEach((k) => localStorage.removeItem(k)); } catch (_) {}
+};
+
 const toastEl = $('#toast');
 let toastTimer;
 function toast(msg) {
@@ -78,6 +99,7 @@ const rowHtml = (item, opts = {}) => `
 /* ---------- Rendering ---------- */
 
 function setView(name) {
+  activeView = name;
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
 }
 
@@ -131,8 +153,7 @@ function bindQueueRows(tracks, root = content) {
   });
 }
 
-async function renderHome() {
-  const sections = await ytmusic.home();
+function paintHome(sections) {
   const flat = sections.flatMap((s) => (s.contents || s.items || []).map((it) => ({ ...it, section: s.title })));
   const playlists = flat.filter((i) => i.playlistId || i.type === 'playlist').slice(0, 18);
   const songs = flat.filter((i) => i.videoId).slice(0, 18);
@@ -152,8 +173,20 @@ async function renderHome() {
   bindItems();
 }
 
-async function renderPlaylists() {
-  const items = await ytmusic.playlists();
+async function renderHome() {
+  const key = 'home';
+  const hit = cacheFresh(key, VIEW_TTL.home);
+  if (hit) paintHome(hit);
+  try {
+    const sections = await ytmusic.home();
+    cacheWrite(key, sections);
+    if (activeView === 'home') paintHome(sections);
+  } catch (err) {
+    if (!hit) throw err;
+  }
+}
+
+function paintPlaylists(items) {
   content.innerHTML = `
     <div class="hero"><div><h1>${safe(t('yourPlaylists'))}</h1><p>${safe(t('playlistsFromAccount'))}</p></div></div>
     ${items.length ? `<div class="card-grid">${items.map(cardHtml).join('')}</div>` : `<div class="empty">${safe(t('noPlaylists'))}</div>`}
@@ -161,8 +194,20 @@ async function renderPlaylists() {
   bindItems();
 }
 
-async function renderLiked() {
-  const liked = await ytmusic.liked();
+async function renderPlaylists() {
+  const key = 'playlists';
+  const hit = cacheFresh(key, VIEW_TTL.playlists);
+  if (hit) paintPlaylists(hit);
+  try {
+    const items = await ytmusic.playlists();
+    cacheWrite(key, items);
+    if (activeView === 'playlists') paintPlaylists(items);
+  } catch (err) {
+    if (!hit) throw err;
+  }
+}
+
+function paintLiked(liked) {
   const tracks = liked.tracks || [];
   content.innerHTML = `
     <div class="hero"><div><h1>${safe(t('likedSongs'))}</h1><p>${safe(t('likedCount', { n: tracks.length }))}</p></div></div>
@@ -171,13 +216,38 @@ async function renderLiked() {
   bindQueueRows(tracks);
 }
 
-async function renderHistory() {
-  const items = await ytmusic.history();
+async function renderLiked() {
+  const key = 'liked';
+  const hit = cacheFresh(key, VIEW_TTL.liked);
+  if (hit) paintLiked(hit);
+  try {
+    const liked = await ytmusic.liked();
+    cacheWrite(key, liked);
+    if (activeView === 'liked') paintLiked(liked);
+  } catch (err) {
+    if (!hit) throw err;
+  }
+}
+
+function paintHistory(items) {
   content.innerHTML = `
     <div class="hero"><div><h1>${safe(t('historyTitle'))}</h1><p>${safe(t('historySub'))}</p></div></div>
     ${items.length ? `<div class="row-list">${items.map((t) => rowHtml(t, { playing: isCurrent(t) })).join('')}</div>` : `<div class="empty">${safe(t('noHistory'))}</div>`}
   `;
   bindQueueRows(items);
+}
+
+async function renderHistory() {
+  const key = 'history';
+  const hit = cacheFresh(key, VIEW_TTL.history);
+  if (hit) paintHistory(hit);
+  try {
+    const items = await ytmusic.history();
+    cacheWrite(key, items);
+    if (activeView === 'history') paintHistory(items);
+  } catch (err) {
+    if (!hit) throw err;
+  }
 }
 
 const fmtSize = (bytes) => {
@@ -238,8 +308,7 @@ function renderSearchPrompt() {
   content.innerHTML = `<div class="empty">${safe(t('searchPrompt'))}</div>`;
 }
 
-async function renderSearch(query) {
-  const results = await ytmusic.search(query, { limit: 40 });
+function paintSearch(query, results) {
   const songs = results.filter((r) => r.videoId);
   const others = results.filter((r) => !r.videoId);
   content.innerHTML = `
@@ -252,6 +321,19 @@ async function renderSearch(query) {
   content.querySelectorAll('.card-grid [data-item]').forEach((el) => {
     el.onclick = () => openItem(JSON.parse(decodeURIComponent(el.dataset.item)));
   });
+}
+
+async function renderSearch(query) {
+  const key = `search:${query.toLowerCase()}`;
+  const hit = cacheFresh(key, VIEW_TTL.search);
+  if (hit) paintSearch(query, hit);
+  try {
+    const results = await ytmusic.search(query, { limit: 40 });
+    cacheWrite(key, results);
+    if (activeView === 'search') paintSearch(query, results);
+  } catch (err) {
+    if (!hit) throw err;
+  }
 }
 
 async function openItem(item) {
@@ -769,6 +851,7 @@ $('#likeBtn').onclick = async () => {
   const next = !state.current.liked;
   try {
     await ytmusic.rateSong(v, next ? 'LIKE' : 'INDIFFERENT');
+    try { localStorage.removeItem(CACHE_PREFIX + 'liked'); } catch (_) {}
     state.current.liked = next;
     updateLikeBtn();
     toast(next ? t('addedToLiked') : t('removedFromLiked'));
@@ -1138,12 +1221,14 @@ document.addEventListener('keydown', (e) => {
 });
 $('#logoutConfirm').onclick = async () => {
   closeLogoutModal();
+  cacheClearAll();
   await ytmusic.logout();
   setAccount(null);
   view('home');
 };
 
 ytmusic.onAccountReady?.((account) => {
+  cacheClearAll();
   setAccount(account);
   view('home');
 });
