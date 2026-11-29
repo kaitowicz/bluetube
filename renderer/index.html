@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bluetube music</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="bgCanvas"></canvas>
+  <div class="titlebar">
+    <div class="tb-drag">
+      <img class="tb-logo" src="icon.png" alt="" />
+      <span class="tb-title">bluetube music</span>
+    </div>
+    <div class="tb-controls">
+      <button id="tbMin" class="tb-btn" data-i18n-title="minimize" title="Minimalizuj">–</button>
+      <button id="tbMax" class="tb-btn" data-i18n-title="maximize" title="Maksymalizuj">▢</button>
+      <button id="tbClose" class="tb-btn tb-close" data-i18n-title="closeWin" title="Zamknij">✕</button>
+    </div>
+  </div>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <img class="brand-logo-img" src="icon.png" alt="bluetube" />
+        <div class="brand-text"><strong>Bluetube</strong><span>Music</span></div>
+      </div>
+      <nav class="nav">
+        <button class="nav-item active" data-view="home"><i>⌂</i><span data-i18n="nav_home">Home</span></button>
+        <button class="nav-item" data-view="search"><i>⌕</i><span data-i18n="nav_search">Szukaj</span></button>
+        <button class="nav-item" data-view="playlists"><i>☰</i><span data-i18n="nav_playlists">Playlisty</span></button>
+        <button class="nav-item" data-view="liked"><i>♡</i><span data-i18n="nav_liked">Polubione</span></button>
+        <button class="nav-item" data-view="history"><i>◷</i><span data-i18n="nav_history">Historia</span></button>
+      </nav>
+      <div class="account">
+        <div id="avatar" class="avatar">?</div>
+        <div class="account-info">
+          <strong id="accountName" data-i18n="guest">Gość</strong>
+          <small id="accountStatus" data-i18n="signedOut">Niezalogowany</small>
+        </div>
+        <button id="loginBtn" class="btn btn-primary btn-sm" data-i18n="login">Zaloguj</button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="search-box">
+          <span class="search-icon">⌕</span>
+          <input id="searchInput" type="text" data-i18n-ph="searchPlaceholder" placeholder="Szukaj utworu, artysty, albumu, playlisty…" autocomplete="off" />
+        </div>
+        <div class="top-actions">
+          <button id="queueToggle" class="icon-btn" data-i18n-title="queue" title="Kolejka">☰</button>
+          <div class="online-dot"></div>
+        </div>
+      </header>
+      <section id="content" class="content"></section>
+      <aside id="lyricsPanel" class="lyrics-panel hidden">
+        <div class="lyrics-head">
+          <h3 data-i18n="lyrics">Tekst</h3>
+          <button id="lyricsClose" class="icon-btn small" data-i18n-title="close" title="Zamknij">✕</button>
+        </div>
+        <div id="lyricsBody" class="lyrics-body"></div>
+      </aside>
+    </main>
+
+    <aside id="queuePanel" class="queue-panel hidden">
+      <div class="queue-head">
+        <h3 data-i18n="queue">Kolejka</h3>
+        <button id="clearQueue" class="btn btn-ghost btn-sm" data-i18n="clear">Wyczyść</button>
+      </div>
+      <div id="queueList" class="queue-list"></div>
+    </aside>
+  </div>
+
+  <footer class="player">
+    <div class="player-track">
+      <img id="art" class="player-art" alt="" />
+      <div class="player-meta">
+        <strong id="title" data-i18n="chooseMusic">Wybierz muzykę</strong>
+        <small id="artist" data-i18n="libraryAwaits">Twoja biblioteka czeka</small>
+      </div>
+      <button id="likeBtn" class="icon-btn small" data-i18n-title="like" title="Polub">♡</button>
+    </div>
+
+    <div class="player-center">
+      <div class="player-controls">
+        <button id="shuffleBtn" class="icon-btn" data-i18n-title="shuffle" title="Losowo">⇄</button>
+        <button id="prevBtn" class="icon-btn" data-i18n-title="prev" title="Poprzedni">⏮</button>
+        <button id="playBtn" class="play-btn" data-i18n-title="playPause" title="Odtwórz/Pauza">▶</button>
+        <button id="nextBtn" class="icon-btn" data-i18n-title="next" title="Następny">⏭</button>
+        <button id="repeatBtn" class="icon-btn" data-i18n-title="repeat" title="Powtarzanie">↻</button>
+      </div>
+      <div class="player-progress">
+        <span id="currentTime">0:00</span>
+        <div id="progressBar" class="progress"><div id="progressFill" class="progress-fill"></div></div>
+        <span id="duration">0:00</span>
+      </div>
+      <canvas id="viz" class="viz" aria-hidden="true"></canvas>
+    </div>
+
+    <div class="player-right">
+      <button id="lyricsBtn" class="icon-btn" data-i18n-title="songLyrics" title="Tekst piosenki">¶</button>
+      <button id="muteBtn" class="icon-btn" data-i18n-title="mute" title="Wycisz">🔊</button>
+      <input id="volume" type="range" min="0" max="100" value="80" />
+    </div>
+
+    <div id="xfadeBar" class="xfade-bar hidden">
+      <span class="xf-label" data-i18n="switching">przełączanie</span>
+      <div class="xf-row">
+        <div class="xf-side">
+          <img id="xfArt1" alt="" />
+          <div class="xf-t"><strong id="xfTitle1"></strong><small id="xfArtist1"></small></div>
+        </div>
+        <div class="xf-mid"><div class="xf-dash"></div><span class="xf-arrow">▶</span></div>
+        <div class="xf-side xf-side-r">
+          <div class="xf-t"><strong id="xfTitle2"></strong><small id="xfArtist2"></small></div>
+          <img id="xfArt2" alt="" />
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="logoutModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box">
+      <div class="modal-icon">⏻</div>
+      <h3 data-i18n="logoutConfirmTitle">Wylogować?</h3>
+      <p data-i18n="logoutConfirmText">Czy na pewno chcesz się wylogować z konta?</p>
+      <div class="modal-actions">
+        <button id="logoutCancel" class="btn btn-ghost" data-i18n="cancel">Anuluj</button>
+        <button id="logoutConfirm" class="btn btn-danger" data-i18n="confirmLogout">Tak, wyloguj</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="playlistModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box modal-wide">
+      <h3 data-i18n="addToPlaylist">Dodaj do playlisty</h3>
+      <div id="playlistList" class="playlist-list"></div>
+      <div class="playlist-new">
+        <input id="newPlaylistName" data-i18n-ph="newPlaylistPh" placeholder="Nazwa nowej playlisty" autocomplete="off" />
+        <button id="newPlaylistBtn" class="btn btn-primary btn-sm" data-i18n="createAndAdd">Utwórz i dodaj</button>
+      </div>
+      <div class="modal-actions">
+        <button id="playlistCancel" class="btn btn-ghost" data-i18n="cancel">Anuluj</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <audio id="audio" preload="auto"></audio>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+  <script src="fx.js"></script>
+</body>
+</html>
