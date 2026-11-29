@@ -203,7 +203,15 @@ ipcMain.handle('yt:create-playlist', (_e, title) => safeCall(async () => {
   return typeof res === 'string' ? res : (res?.playlistId || res?.id || res?.browseId || '');
 }));
 
+// Bundled binaries (extraResources -> resources/bin, dev -> vendor/bin) z fallbackiem na systemowe.
+const BIN_DIRS = [path.join(process.resourcesPath || '', 'bin'), path.join(__dirname, 'vendor', 'bin')];
+const findBin = (name) => BIN_DIRS.map((d) => path.join(d, name)).find((p) => fs.existsSync(p)) || null;
+const ytdlpExe = findBin('yt-dlp.exe');
+const ffmpegBundled = findBin('ffmpeg.exe');
+const ytdlpBase = () => (ytdlpExe ? { cmd: ytdlpExe, prefix: [] } : { cmd: 'python', prefix: ['-m', 'yt_dlp'] });
+
 const getFfmpegExe = async () => {
+  if (ffmpegBundled) return ffmpegBundled;
   try {
     const { stdout } = await execFileAsync('python', ['-c', 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())'], { timeout: 15000 });
     const exe = stdout.trim();
@@ -213,7 +221,8 @@ const getFfmpegExe = async () => {
 };
 
 const runYtDlp = (args, videoId) => new Promise((resolve, reject) => {
-  const proc = spawn('python', args, { windowsHide: true });
+  const { cmd, prefix } = ytdlpBase();
+  const proc = spawn(cmd, [...prefix, ...args], { windowsHide: true });
   let errBuf = '';
   const onData = (d) => {
     const s = d.toString();
@@ -254,7 +263,7 @@ ipcMain.handle('yt:download', async (_e, { videoId, title, exportMode }) => {
     }
     const url = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
     // 1) surowe audio do katalogu temp — stamtąd nie zostaje nic w Music
-    await runYtDlp(['-m', 'yt_dlp', '--newline', '--no-playlist', '--no-warnings', '-f', 'bestaudio/best', '-o', path.join(tmpDir, 'audio.%(ext)s'), url], videoId);
+    await runYtDlp(['--newline', '--no-playlist', '--no-warnings', '-f', 'bestaudio/best', '-o', path.join(tmpDir, 'audio.%(ext)s'), url], videoId);
     const src = fs.readdirSync(tmpDir).map((f) => path.join(tmpDir, f)).find((f) => /\.(webm|m4a|opus|ogg|mp4|aac|mp3|flac)$/i.test(f));
     if (!src) throw new Error('yt-dlp nie zapisał pliku audio');
     // 2) konwersja do MP3 prosto do docelowego pliku
@@ -314,7 +323,8 @@ const cacheStream = (videoId, url) => {
 };
 const getStreamUrl = async (videoId, args) => {
   const watchUrl = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
-  const { stdout } = await execFileAsync('python', ['-m', 'yt_dlp', '--js-runtimes', 'node', '-g', '--no-playlist', '--no-warnings', ...args, '-f', 'bestaudio[ext=m4a]/bestaudio/best', watchUrl], { timeout: 90000, maxBuffer: 1024 * 1024 });
+  const { cmd, prefix } = ytdlpBase();
+  const { stdout } = await execFileAsync(cmd, [...prefix, '--js-runtimes', 'node', '-g', '--no-playlist', '--no-warnings', ...args, '-f', 'bestaudio[ext=m4a]/bestaudio/best', watchUrl], { timeout: 90000, maxBuffer: 1024 * 1024 });
   const audioUrl = stdout.trim().split(/\r?\n/)[0];
   if (!audioUrl) throw new Error('yt-dlp nie zwrócił adresu audio');
   return audioUrl;
