@@ -76,6 +76,18 @@ body::after{
 .tb-btn.tb-off{opacity:.32}
 .tb-close:hover{background:#e81123;color:#fff}
 .tb-max.maximized{font-size:10px}
+.tb-update{
+  height:28px;padding:0 14px;margin:3px 4px 3px 0;
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  font-size:12.5px;font-weight:700;color:#9fd4ff;background:rgba(56,150,255,.16);
+  border:1px solid rgba(110,180,255,.45);border-radius:8px;cursor:pointer;
+  transition:background .15s,color .15s,border-color .15s,transform .15s;
+  -webkit-app-region:no-drag;letter-spacing:.3px;white-space:nowrap;
+}
+.tb-update:hover{background:rgba(56,150,255,.32);color:#e2f2ff;border-color:rgba(140,200,255,.7);transform:translateY(-1px)}
+.tb-update.ready{background:linear-gradient(135deg,#2f8fff,#38bdf8);color:#fff;border-color:transparent;animation:updPulse 1.6s ease-in-out infinite}
+.tb-update.downloading{cursor:default}
+@keyframes updPulse{0%,100%{box-shadow:0 0 0 0 rgba(80,170,255,.5)}50%{box-shadow:0 0 0 6px rgba(80,170,255,0)}}
 
 /* Sidebar */
 .sidebar{

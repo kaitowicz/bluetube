@@ -1,7 +1,7 @@
 {
   "name": "bluetube-music",
   "productName": "bluetube music",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "bluetube music — klient YouTube Music na desktop",
   "main": "main.js",
   "scripts": {
@@ -34,11 +34,9 @@
     ],
     "win": {
       "target": [
-        "nsis",
-        "portable"
+        "nsis"
       ],
-      "icon": "icon.ico",
-      "signAndEditExecutable": false
+      "icon": "icon.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -47,7 +45,14 @@
     },
     "portable": {
       "artifactName": "bluetube-music-${version}-portable.exe"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "kaitowicz",
+        "repo": "bluetube"
+      }
+    ]
   },
   "keywords": [
     "youtube-music",
@@ -59,6 +64,7 @@
   "type": "commonjs",
   "dependencies": {
     "@xhayper/discord-rpc": "^1.5.1",
+    "electron-updater": "^6.8.11",
     "yt-music-node": "^0.1.2"
   },
   "devDependencies": {
