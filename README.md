@@ -2,6 +2,8 @@
 
 Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie. Open source na AGPL-3.0.
 
+**Strona projektu:** https://kaitowicz.github.io/bluetube/
+
 ## Funkcje
 
 - Home, wyszukiwarka z podpowiedziami, playlisty, polubione utwory i historia z YouTube Music
@@ -15,6 +17,7 @@ Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie.
 - Obsługa klawiszy multimedialnych i Bluetooth (Media Session)
 - Teksty piosenek z podświetlaniem linii
 - Pamięć ostatniego utworu i cache zakładek
+- Discord Rich Presence — pokazuje aktualnie odtwarzany utwór
 
 ## Wymagania (rozwój)
 
@@ -52,6 +55,20 @@ Po zbudowaniu `dist/win-unpacked` warto nadać EXE metadane (wersja, ikona):
 node patch-exe.js "dist/win-unpacked/bluetube music.exe"
 npx electron-builder --prepackaged "dist/win-unpacked" --win nsis portable
 ```
+
+## Discord Rich Presence
+
+Aby włączyć status w Discordzie:
+
+1. Na https://discord.com/developers/applications stwórz aplikację i włącz **Rich Presence** (zakładka *Rich Presence* → *Rich Presence Art Assets* / ogólne ustawienia aplikacji).
+2. Wklej jej **Client ID** do `discord.json` w katalogu projektu:
+   ```json
+   { "clientId": "TUTAJ_CLIENT_ID" }
+   ```
+   (albo ustaw zmienną środowiskową `DISCORD_CLIENT_ID`).
+3. W *Rich Presence Art Assets* dodaj obrazek o kluczu `bluetube` (np. `icon.png`) — będzie widoczny jako okładka w statusie.
+
+Status pojawia się automatycznie podczas odtwarzania. Jeśli Discord nie jest uruchomiony, klient ponawia połączenie co 10 s.
 
 ## Licencja
 
