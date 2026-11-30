@@ -64,7 +64,6 @@
   "type": "commonjs",
   "dependencies": {
     "@xhayper/discord-rpc": "^1.5.1",
-    "electron-updater": "^6.8.11",
     "yt-music-node": "^0.1.2"
   },
   "devDependencies": {

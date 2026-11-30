@@ -33,9 +33,6 @@ contextBridge.exposeInMainWorld('ytmusic', {
   login: () => ipcRenderer.invoke('yt:login'),
   logout: () => ipcRenderer.invoke('yt:logout'),
   onAccountReady: (callback) => ipcRenderer.on('yt:account-ready', (_event, account) => callback(account)),
-  updateOnStatus: (callback) => ipcRenderer.on('update:status', (_event, s) => callback(s)),
-  updateInstall: () => ipcRenderer.invoke('update:install'),
-  updateCheck: () => ipcRenderer.invoke('update:check'),
   win: {
     minimize: () => ipcRenderer.invoke('win:minimize'),
     toggleMaximize: () => ipcRenderer.invoke('win:toggle-maximize'),

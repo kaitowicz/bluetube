@@ -1737,46 +1737,6 @@ ytmusic.win?.onMaxState?.((max) => {
   $('#tbMax').classList.toggle('maximized', max);
 });
 
-/* auto-update — chip na pasku tytułu */
-(function initUpdateChip() {
-  const chip = $('#tbUpdate');
-  if (!chip || !ytmusic.updateOnStatus) return;
-  let updState = 'none';
-  const tt = (k) => (typeof t === 'function' ? t(k) : k);
-  const renderUpd = (s) => {
-    updState = s?.state || 'none';
-    const v = s?.version ? ` ${s.version}` : '';
-    const lbl = tt('updateBtn');
-    if (updState === 'downloaded') {
-      chip.hidden = false;
-      chip.textContent = `✓ ${lbl}${v ? ` ${v}` : ''} — ${tt('updateInstallBtn')}`;
-      chip.className = 'tb-update ready';
-      chip.title = tt('updateReady');
-    } else if (updState === 'downloading') {
-      chip.hidden = false;
-      chip.textContent = `⬇ ${lbl} ${s.percent ?? 0}%`;
-      chip.className = 'tb-update downloading';
-      chip.title = tt('updateDownloading');
-    } else if (updState === 'available') {
-      chip.hidden = false;
-      chip.textContent = `⬆ ${lbl}${v}`;
-      chip.className = 'tb-update';
-      chip.title = tt('updateAvailable');
-    } else {
-      chip.hidden = false;
-      chip.textContent = `⬆ ${lbl}`;
-      chip.className = 'tb-update';
-      chip.title = tt('updateCheck');
-    }
-  };
-  renderUpd({ state: 'none' });
-  ytmusic.updateOnStatus?.(renderUpd);
-  chip.onclick = () => {
-    if (updState === 'downloaded') ytmusic.updateInstall?.();
-    else if (updState === 'none' || updState === 'error') ytmusic.updateCheck?.();
-  };
-})();
-
 /* autoscale — proporcjonalny zoom UI względem szerokości okna */
 const DESIGN_W = 1280;
 function applyAutoScale() {

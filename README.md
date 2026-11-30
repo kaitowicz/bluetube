@@ -19,6 +19,10 @@ Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie.
 - Pamięć ostatniego utworu i cache zakładek
 - Discord Rich Presence — pokazuje aktualnie odtwarzany utwór
 
+## Pobieranie
+
+- **Wersja 1.0.0** — instalator wymaga uprawnień administratora (uruchom instalator jako administrator). Ograniczenie zostanie usunięte w kolejnych wydaniach.
+
 ## Wymagania (rozwój)
 
 - Node.js
