@@ -186,7 +186,6 @@ app.whenReady().then(async () => {
   await client();
   createWindow();
   discord.init();
-  initAutoUpdater();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
@@ -386,32 +385,6 @@ ipcMain.handle('yt:download', async (_e, { videoId, title, exportMode, thumbnail
 });
 const downloadsDir = () => path.join(app.getPath('music'), 'bluetube');
 
-/* auto-update z GitHub Releases — tylko w spakowanej apce (w dev brak app-update.yml) */
-function initAutoUpdater() {
-  if (!app.isPackaged) return;
-  try {
-    const { autoUpdater } = require('electron-updater');
-    autoUpdater.autoDownload = true;
-    autoUpdater.autoInstallOnAppQuit = true;
-    const send = (s) => { try { mainWindow?.webContents.send('update:status', s); } catch (_) {} };
-    let newVersion = null;
-    autoUpdater.on('update-available', (info) => { newVersion = info?.version || null; send({ state: 'available', version: newVersion }); });
-    autoUpdater.on('download-progress', (p) => send({ state: 'downloading', percent: Math.round(p?.percent || 0), version: newVersion }));
-    autoUpdater.on('update-downloaded', () => send({ state: 'downloaded', version: newVersion }));
-    autoUpdater.on('update-not-available', () => send({ state: 'none' }));
-    autoUpdater.on('error', () => send({ state: 'error' }));
-    autoUpdater.checkForUpdates().catch(() => {});
-    setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000).unref();
-  } catch (_) {}
-}
-ipcMain.handle('update:install', () => {
-  try { require('electron-updater').autoUpdater.quitAndInstall(); } catch (_) {}
-  return true;
-});
-ipcMain.handle('update:check', () => {
-  try { if (app.isPackaged) require('electron-updater').autoUpdater.checkForUpdates().catch(() => {}); } catch (_) {}
-  return true;
-});
 const parseDownloadName = (file) => {
   const base = file.replace(/\.mp3$/i, '');
   const m = base.match(/^(.*?)\s*\[([^\]]+)\]$/);
