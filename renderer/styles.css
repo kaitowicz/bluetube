@@ -281,6 +281,10 @@ body::after{
 .row .row-main{min-width:0;flex:1}
 .row .row-title{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .row-sub{font-size:12px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.artist-link{color:var(--muted);cursor:pointer;transition:color .15s,text-shadow .15s}
+.artist-link:hover{color:var(--accent);text-shadow:0 0 8px var(--accent),0 0 18px rgba(56,189,248,.45)}
+.artist-link .artist-go{margin-left:5px;vertical-align:-2px;opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s,fill .15s}
+.artist-link:hover .artist-go{opacity:.9;transform:none}
 .row .row-dur{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .row .row-add{
   opacity:0;width:30px;height:30px;border-radius:9px;flex:none;

@@ -10,6 +10,7 @@
   // nie wymaga przeładowania okna; viz/cracks dalej wymagają reloadu
   let BG_ON = fxCfg.appearance?.bg !== false;
   let BG_STYLE = fxCfg.appearance?.bgStyle || 'aurora';
+  let BG_THEME = fxCfg.appearance?.bgTheme || 'ocean';
   let bgPoll = -1;
   function pollBg(t) {
     if (t - bgPoll < 0.5) return;
@@ -18,6 +19,11 @@
     if (!a) return;
     BG_ON = a.bg !== false;
     BG_STYLE = a.bgStyle || 'aurora';
+    if (a.bgTheme && a.bgTheme !== BG_THEME) {
+      BG_THEME = a.bgTheme;
+      // paleta zmienia się na żywo — przesiadkuj ziarna elementów zależnych od kolorów
+      try { initBlobs(); seedParticles(); seedStars(); } catch (_) {}
+    }
   }
   const VIZ_ON = fxCfg.appearance?.viz !== false;
   const CRACKS_ON = fxCfg.appearance?.cracks === true;
@@ -34,14 +40,61 @@
   const gStars = [];   // galaktyka — gwiazdy w polarach (r, kąt, rozmiar, migotanie)
   const mDrops = [];   // matrix — deszcz znaków
   const sStars = [];   // pole gwiazd — migoczące punkty z dryfem
+  const eEmbers = [];  // żar — unoszące się iskry
+  const rDrops = [];   // deszcz — pionowe smugi światła
 
-  const BLOB_DEFS = [
-    ['47,143,255', 0.46, 0.10, 0.3],
-    ['56,189,248', 0.40, 0.07, 2.4],
-    ['99,102,241', 0.44, 0.055, 4.1],
-    ['14,165,233', 0.32, 0.13, 1.2],
-    ['37,99,235', 0.38, 0.085, 5.6],
-  ];
+  /* motywy kolorystyczne — każdy definiuje paletę blobów, pyłku, gwiazd i wizualizera */
+  const THEME_DEFS = {
+    ocean: {
+      blobs: [
+        ['47,143,255', 0.46, 0.10, 0.3],
+        ['56,189,248', 0.40, 0.07, 2.4],
+        ['99,102,241', 0.44, 0.055, 4.1],
+        ['14,165,233', 0.32, 0.13, 1.2],
+        ['37,99,235', 0.38, 0.085, 5.6],
+      ],
+      dust: ['56,189,248', '47,143,255'],
+      stars: ['200,225,255', '190,160,255'],
+      viz: ['56,189,248', '96,165,250', '167,139,250'],
+    },
+    nebula: { // niebieski + fioletowy + czerwony
+      blobs: [
+        ['59,130,246', 0.46, 0.10, 0.3],
+        ['168,85,247', 0.44, 0.075, 2.4],
+        ['239,68,68', 0.40, 0.065, 4.1],
+        ['34,211,238', 0.34, 0.12, 1.2],
+        ['244,114,182', 0.36, 0.09, 5.6],
+      ],
+      dust: ['96,165,250', '192,132,252', '248,113,113'],
+      stars: ['147,197,253', '216,180,254', '252,165,165'],
+      viz: ['59,130,246', '168,85,247', '239,68,68'],
+    },
+    sunset: {
+      blobs: [
+        ['251,146,60', 0.46, 0.10, 0.3],
+        ['244,114,182', 0.44, 0.075, 2.4],
+        ['167,139,250', 0.42, 0.065, 4.1],
+        ['239,68,68', 0.36, 0.12, 1.2],
+        ['250,204,21', 0.34, 0.09, 5.6],
+      ],
+      dust: ['251,146,60', '244,114,182', '250,204,21'],
+      stars: ['254,215,170', '251,207,232', '221,214,254'],
+      viz: ['251,146,60', '244,114,182', '167,139,250'],
+    },
+    mono: {
+      blobs: [
+        ['226,232,240', 0.44, 0.10, 0.3],
+        ['148,163,184', 0.40, 0.075, 2.4],
+        ['100,116,139', 0.42, 0.065, 4.1],
+        ['203,213,225', 0.34, 0.12, 1.2],
+        ['71,85,105', 0.36, 0.09, 5.6],
+      ],
+      dust: ['226,232,240', '148,163,184', '203,213,225'],
+      stars: ['241,245,249', '203,213,225'],
+      viz: ['226,232,240', '148,163,184', '100,116,139'],
+    },
+  };
+  const theme = () => THEME_DEFS[BG_THEME] || THEME_DEFS.ocean;
 
   function resizeBg() {
     W = window.innerWidth;
@@ -59,6 +112,8 @@
     seedGalaxy();
     seedMatrix();
     seedStars();
+    seedEmbers();
+    seedRain();
   }
 
   function seedParticles() {
@@ -72,7 +127,7 @@
         vy: -(Math.random() * 0.22 + 0.05),
         vx: (Math.random() - 0.5) * 0.14,
         a: Math.random() * 0.4 + 0.08,
-        c: Math.random() < 0.55 ? '56,189,248' : '47,143,255',
+        c: theme().dust[Math.floor(Math.random() * theme().dust.length)],
         ph: Math.random() * Math.PI * 2,
       });
     }
@@ -130,14 +185,46 @@
         a: Math.random() * 0.7 + 0.2,
         tw: Math.random() * Math.PI * 2,
         tws: Math.random() * 1.5 + 0.4,
-        c: Math.random() < 0.6 ? '200,225,255' : '190,160,255',
+        c: theme().stars[Math.floor(Math.random() * theme().stars.length)],
+      });
+    }
+  }
+
+  function seedEmbers() {
+    eEmbers.length = 0;
+    const n = Math.min(160, Math.max(50, Math.floor((W * H) / 16000)));
+    const cols = theme().dust;
+    for (let i = 0; i < n; i++) {
+      eEmbers.push({
+        x: Math.random() * W,
+        y: Math.random() * (H + 60),
+        v: 24 + Math.random() * 70,          // px/s wznoszenia
+        drift: (Math.random() - 0.5) * 18,
+        r: Math.random() * 1.8 + 0.6,
+        ph: Math.random() * Math.PI * 2,
+        c: cols[Math.floor(Math.random() * cols.length)],
+      });
+    }
+  }
+
+  function seedRain() {
+    rDrops.length = 0;
+    const step = Math.max(70, Math.floor(W / 16));
+    const cols = Math.ceil(W / step) + 1;
+    for (let i = 0; i < cols; i++) {
+      rDrops.push({
+        x: i * step + Math.random() * step * 0.5,
+        y: Math.random() * -(H + 300),
+        v: 500 + Math.random() * 500,        // px/s
+        len: 30 + Math.random() * 90,
+        ph: Math.random() * Math.PI * 2,
       });
     }
   }
 
   function initBlobs() {
     blobs.length = 0;
-    for (const [c, amp, sp, ph] of BLOB_DEFS) {
+    for (const [c, amp, sp, ph] of theme().blobs) {
       blobs.push({
         c, amp, sp, ph,
         ax: amp * (0.8 + Math.random() * 0.5),
@@ -162,6 +249,10 @@
     if (BG_STYLE === 'galaxy') drawGalaxy(t);
     else if (BG_STYLE === 'matrix') drawMatrix(t);
     else if (BG_STYLE === 'stars') drawStars(t);
+    else if (BG_STYLE === 'wave') drawWave(t);
+    else if (BG_STYLE === 'ember') drawEmber(t);
+    else if (BG_STYLE === 'rain') drawRain(t);
+    else if (BG_STYLE === 'beams') drawBeams(t);
     else drawAurora(t);
   }
 
@@ -277,6 +368,135 @@
       bctx.fill();
     }
     bctx.globalAlpha = 1;
+    bctx.globalCompositeOperation = 'source-over';
+  }
+
+  /* fala — warstwy sinusoidalnych fal wypełniających ekran */
+  function drawWave(t) {
+    bctx.globalCompositeOperation = 'lighter';
+    const cols = theme().dust;
+    const layers = 5;
+    for (let l = 0; l < layers; l++) {
+      const c = cols[l % cols.length];
+      const baseY = H * (0.35 + l * 0.14);
+      const amp = H * (0.05 + 0.02 * l);
+      const k = 0.006 + l * 0.0016;
+      const sp = 0.35 + l * 0.12;
+      const ph = l * 1.7;
+      bctx.beginPath();
+      bctx.moveTo(-10, H + 10);
+      for (let x = -10; x <= W + 10; x += 22) {
+        const y = baseY
+          + Math.sin(x * k + t * sp + ph) * amp
+          + Math.sin(x * k * 2.3 - t * sp * 0.7 + ph * 2) * amp * 0.35;
+        bctx.lineTo(x, y);
+      }
+      bctx.lineTo(W + 10, H + 10);
+      bctx.closePath();
+      const g = bctx.createLinearGradient(0, baseY - amp * 1.6, 0, H);
+      g.addColorStop(0, `rgba(${c},0)`);
+      g.addColorStop(0.45, `rgba(${c},${0.14 - l * 0.015})`);
+      g.addColorStop(1, `rgba(${c},${0.05 - l * 0.006})`);
+      bctx.fillStyle = g;
+      bctx.fill();
+    }
+    bctx.globalCompositeOperation = 'source-over';
+  }
+
+  /* żar — iskry unoszące się z syneidalnym dryfem, poświatą i smugą ruchu */
+  function drawEmber(t) {
+    bctx.globalCompositeOperation = 'lighter';
+    const span = H + 80;
+    for (const e of eEmbers) {
+      const y = H + 40 - ((e.y + t * e.v) % span);
+      if (y < -30 || y > H + 50) continue;
+      // suchy dryf — sinus zamiast dryfu liniowego (wcześniej cząstki uciekały w bok)
+      const x = e.x + Math.sin(t * 0.9 + e.ph) * 22 + Math.sin(t * 0.31 + e.ph * 2.3) * 10;
+      const tw = 0.5 + 0.5 * Math.sin(t * 2.6 + e.ph * 3);
+      const alpha = (0.3 + 0.7 * tw) * 0.85;
+      const r = e.r * (0.8 + 0.6 * tw);
+
+      // smuga ruchu za iskierką
+      bctx.strokeStyle = `rgba(${e.c},${(alpha * 0.35).toFixed(3)})`;
+      bctx.lineWidth = r * 0.9;
+      bctx.lineCap = 'round';
+      bctx.beginPath();
+      bctx.moveTo(x, y + r * 5);
+      bctx.lineTo(x, y + r * 1.6);
+      bctx.stroke();
+
+      // jądro + poświata
+      const g = bctx.createRadialGradient(x, y, 0, x, y, r * 4);
+      g.addColorStop(0, `rgba(${e.c},${alpha})`);
+      g.addColorStop(0.35, `rgba(${e.c},${(alpha * 0.45).toFixed(3)})`);
+      g.addColorStop(1, `rgba(${e.c},0)`);
+      bctx.fillStyle = g;
+      bctx.beginPath();
+      bctx.arc(x, y, r * 4, 0, 6.2832);
+      bctx.fill();
+      bctx.fillStyle = `rgba(255,255,255,${(alpha * 0.85).toFixed(3)})`;
+      bctx.beginPath();
+      bctx.arc(x, y, r * 0.55, 0, 6.2832);
+      bctx.fill();
+    }
+    bctx.globalAlpha = 1;
+    bctx.lineCap = 'butt';
+    bctx.globalCompositeOperation = 'source-over';
+  }
+
+  /* deszcz — szybkie pionowe smugi światła opadające z pochyleniem */
+  function drawRain(t) {
+    bctx.lineCap = 'round';
+    const span = H + 320;
+    const cols = theme().dust;
+    for (let i = 0; i < rDrops.length; i++) {
+      const d = rDrops[i];
+      const y = (d.y + t * d.v) % span - 160;
+      if (y > H + 40) continue;
+      const c = cols[i % cols.length];
+      const slant = Math.sin(t * 0.4 + d.ph) * 6;
+      bctx.strokeStyle = `rgba(${c},0.35)`;
+      bctx.lineWidth = 1;
+      bctx.beginPath();
+      bctx.moveTo(d.x + slant, y - d.len);
+      bctx.lineTo(d.x, y);
+      bctx.stroke();
+      bctx.strokeStyle = `rgba(255,255,255,0.5)`;
+      bctx.beginPath();
+      bctx.moveTo(d.x + slant * 0.4, y - d.len * 0.25);
+      bctx.lineTo(d.x, y);
+      bctx.stroke();
+    }
+    bctx.lineCap = 'butt';
+  }
+
+  /* promienie — wolno obracające się smugi światła (god rays) z górnego środka */
+  function drawBeams(t) {
+    if (!bctx.createConicGradient) return drawAurora(t);
+    bctx.globalCompositeOperation = 'lighter';
+    const cols = theme().dust;
+    const cx = W * 0.5, cy = -H * 0.15;
+    const SPOKES = 14;
+    const g = bctx.createConicGradient(t * 0.045, cx, cy);
+    // naprzemienne jasne/ciemne sekcje — efekt promieni
+    for (let i = 0; i < SPOKES * 2; i++) {
+      const f = i / (SPOKES * 2);
+      const c = cols[i % cols.length];
+      const a = i % 2 === 0 ? 0.10 + 0.04 * Math.sin(t * 0.5 + i) : 0;
+      g.addColorStop(f, `rgba(${c},${a.toFixed(3)})`);
+    }
+    bctx.fillStyle = g;
+    bctx.fillRect(0, 0, W, H);
+    // drugi, wolniejszy i słabszy zestaw promieni w przeciwną stronę
+    const g2 = bctx.createConicGradient(-t * 0.028, W * 0.8, H * 1.1);
+    for (let i = 0; i < SPOKES * 2; i++) {
+      const f = i / (SPOKES * 2);
+      const c = cols[(i + 1) % cols.length];
+      const a = i % 2 === 0 ? 0.05 : 0;
+      g2.addColorStop(f, `rgba(${c},${a.toFixed(3)})`);
+    }
+    bctx.fillStyle = g2;
+    bctx.fillRect(0, 0, W, H);
     bctx.globalCompositeOperation = 'source-over';
   }
 
@@ -463,10 +683,11 @@
 
     if (level < 0.015 && !playing) return; // pauza — kreski zostają zamrożone, reset dopiero przy zmianie utworu
 
+    const vz = theme().viz;
     const grad = vctx.createLinearGradient(0, VH, 0, 0);
-    grad.addColorStop(0, 'rgba(56,189,248,0.95)');
-    grad.addColorStop(0.55, 'rgba(96,165,250,0.9)');
-    grad.addColorStop(1, 'rgba(167,139,250,0.95)');
+    grad.addColorStop(0, `rgba(${vz[0]},0.95)`);
+    grad.addColorStop(0.55, `rgba(${vz[1]},0.9)`);
+    grad.addColorStop(1, `rgba(${vz[2]},0.95)`);
     vctx.fillStyle = grad;
 
     const gap = 3;

@@ -152,6 +152,65 @@ const safeCall = async (fn) => {
   }
 };
 
+const VERSION_INFO_URL = 'https://kaitowicz.github.io/bluetube/version_info.json';
+const appVersion = app.getVersion();
+
+const parseVersion = (version) => String(version || '').split('.').map((n) => parseInt(n, 10) || 0);
+const isNewerVersion = (a, b) => {
+  const va = parseVersion(a);
+  const vb = parseVersion(b);
+  for (let i = 0; i < Math.max(va.length, vb.length); i += 1) {
+    const diff = (va[i] || 0) - (vb[i] || 0);
+    if (diff !== 0) return diff > 0;
+  }
+  return false;
+};
+
+const checkVersionStatus = async () => {
+  try {
+    const res = await net.fetch(`${VERSION_INFO_URL}?t=${Date.now()}`, {
+      headers: { 'User-Agent': 'bluetube-music', 'Cache-Control': 'no-cache' },
+    });
+    if (!res.ok) return { ok: true };
+    const data = await res.json();
+    const versions = Array.isArray(data?.versions) ? data.versions : [];
+    const current = versions.find((v) => v?.version === appVersion);
+    if (!current || current.status === 'stable') return { ok: true };
+
+    const stable = versions
+      .filter((v) => v?.status === 'stable' && v?.url && isNewerVersion(v.version, appVersion))
+      .sort((a, b) => (isNewerVersion(a.version, b.version) ? -1 : 1))[0];
+
+    if (stable) {
+      const { response } = await dialog.showMessageBox({
+        type: 'warning',
+        title: 'Nieoficjalna wersja',
+        message: `Używasz wersji ${appVersion}, która jest oznaczona jako ${current.status}.`,
+        detail: `Zalecana jest wersja ${stable.version}.\nPobierz ją ręcznie, zainstaluj i usuń starą wersję.`,
+        buttons: ['Otwórz pobieranie', 'Zamknij'],
+        defaultId: 0,
+        cancelId: 1,
+      });
+      if (response === 0) shell.openExternal(stable.url);
+      app.quit();
+      return { ok: false };
+    }
+
+    await dialog.showMessageBox({
+      type: 'info',
+      title: 'Wersja w trakcie testów',
+      message: `Używasz wersji ${appVersion}, która jest oznaczona jako ${current.status}.`,
+      detail: 'Nie ma jeszcze stabilnego wydania nowszego niż ta wersja. Poczekaj na kolejne wydanie.',
+      buttons: ['Zamknij'],
+      defaultId: 0,
+    });
+    app.quit();
+    return { ok: false };
+  } catch (_) {
+    return { ok: true };
+  }
+};
+
 const flatten = (items = [], result = []) => {
   for (const item of items) {
     if (item && typeof item === 'object') {
@@ -169,6 +228,7 @@ const simplify = (item = {}) => ({
   type: item.resultType || item.item_type || (item.videoId ? 'video' : item.playlistId ? 'playlist' : item.channelId ? 'artist' : 'item'),
   title: item.title || 'Bez tytułu',
   artist: item.artists?.[0]?.name || item.author?.name || item.author || item.album?.name || '',
+  artistId: item.artists?.[0]?.id || item.author?.id || '',
   duration: item.length || item.duration_seconds ? `${Math.floor((item.duration_seconds || 0) / 60)}:${String((item.duration_seconds || 0) % 60).padStart(2, '0')}` : item.length || '',
   thumbnail: item.thumbnail?.[0]?.url || item.thumbnails?.[0]?.url || '',
   thumbnails: item.thumbnails || item.thumbnail || [],
@@ -183,6 +243,8 @@ app.whenReady().then(async () => {
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
     callback({ requestHeaders: { ...details.requestHeaders, 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36' } });
   });
+  const versionCheck = await checkVersionStatus();
+  if (!versionCheck.ok) return;
   await client();
   createWindow();
   discord.init();
@@ -232,18 +294,54 @@ ipcMain.handle('yt:watch-info', (_e, videoId) => safeCall(async () => {
   return { lyricsId: p.lyrics || null, relatedId: p.related || null };
 }));
 ipcMain.handle('yt:artist', (_e, channelId) => safeCall(async () => {
-  const a = await (await client()).getArtist(channelId);
+  const y = await client();
   const sec = (s) => (s?.results || []).map(simplify);
-  const thumbs = a.thumbnails || [];
+  const thumbOf = (a) => {
+    const th = a?.thumbnails || [];
+    return th[th.length - 1]?.url || th[0]?.url || '';
+  };
+  try {
+    const a = await y.getArtist(channelId);
+    if (a?.name) {
+      return {
+        name: a.name,
+        kind: 'artist',
+        thumbnail: thumbOf(a),
+        monthlyListeners: a.monthlyListeners || '',
+        subscribers: a.subscribers || '',
+        songs: (a.songs?.results || []).map(simplify),
+        albums: [...sec(a.albums), ...sec(a.singles)],
+        videos: sec(a.videos),
+        playlists: sec(a.playlists),
+        related: (a.related?.results || []).map((r) => ({ ...simplify(r), channelId: r.browseId || '' })),
+      };
+    }
+  } catch (_) {}
+  // zwykły kanał (nie artysta) — getUser zwraca sekcje: playlisty, filmy, albumy.
+  // User nie ma miniaturek — awatar bierzemy z getChannel.
+  let u = null;
+  try { u = await y.getUser(channelId); } catch (_) {}
+  let ch = null;
+  try { ch = await y.getChannel(channelId); } catch (_) {}
+  const chThumb = thumbOf(ch);
+  if (!u) {
+    if (!ch) throw new Error('channel unavailable');
+    return {
+      name: ch.title || 'Kanał', kind: 'channel', thumbnail: chThumb,
+      monthlyListeners: '', subscribers: '', songs: [], albums: [], videos: [], playlists: [], related: [],
+    };
+  }
   return {
-    name: a.name || 'Artysta',
-    thumbnail: thumbs[thumbs.length - 1]?.url || thumbs[0]?.url || '',
-    monthlyListeners: a.monthlyListeners || '',
-    subscribers: a.subscribers || '',
-    songs: (a.songs?.results || []).map(simplify),
-    albums: sec(a.albums),
-    videos: sec(a.videos),
-    related: (a.related?.results || []).map((r) => ({ ...simplify(r), channelId: r.browseId || '' })),
+    name: u.name || ch?.title || 'Kanał',
+    kind: 'channel',
+    thumbnail: thumbOf(u) || chThumb,
+    monthlyListeners: '',
+    subscribers: '',
+    songs: [],
+    albums: [...sec(u.albums), ...sec(u.singles)],
+    videos: sec(u.videos),
+    playlists: sec(u.playlists),
+    related: (u.related?.results || []).map((r) => ({ ...simplify(r), channelId: r.browseId || '' })),
   };
 }));
 ipcMain.handle('yt:lyrics', (_e, browseId) => safeCall(async () => {
@@ -281,6 +379,31 @@ const ytdlpExe = findBin('yt-dlp.exe');
 const ffmpegBundled = findBin('ffmpeg.exe');
 const ytdlpBase = () => (ytdlpExe ? { cmd: ytdlpExe, prefix: [] } : { cmd: 'python', prefix: ['-m', 'yt_dlp'] });
 
+const ytdlpCookieArgs = () => {
+  try {
+    if (!fs.existsSync(authFile)) return null;
+    const auth = JSON.parse(fs.readFileSync(authFile, 'utf8'));
+    if (!auth?.cookie) return null;
+    const cookieDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bluetube-cookies-'));
+    const cookieFile = path.join(cookieDir, 'cookies.txt');
+    const lines = ['# Netscape HTTP Cookie File', auth.cookie.split(';').map((part) => part.trim()).filter(Boolean).map((part) => {
+      const eq = part.indexOf('=');
+      const name = eq === -1 ? part : part.slice(0, eq);
+      const value = eq === -1 ? '' : part.slice(eq + 1);
+      return `.youtube.com\tTRUE\t/\tTRUE\t0\t${name}\t${value}`;
+    }).join('\n')];
+    fs.writeFileSync(cookieFile, lines.join('\n'));
+    return { cookieDir, args: ['--cookies', cookieFile, '--user-agent', auth['user-agent'] || LOGIN_UA] };
+  } catch (_) {
+    return null;
+  }
+};
+
+const removeCookieDir = (cookieDir) => {
+  if (!cookieDir) return;
+  try { fs.rmSync(cookieDir, { recursive: true, force: true }); } catch (_) {}
+};
+
 const getFfmpegExe = async () => {
   if (ffmpegBundled) return ffmpegBundled;
   try {
@@ -293,7 +416,8 @@ const getFfmpegExe = async () => {
 
 const runYtDlp = (args, videoId) => new Promise((resolve, reject) => {
   const { cmd, prefix } = ytdlpBase();
-  const proc = spawn(cmd, [...prefix, ...args], { windowsHide: true });
+  const cookieAuth = ytdlpCookieArgs();
+  const proc = spawn(cmd, [...prefix, ...args, ...(cookieAuth?.args || [])], { windowsHide: true });
   let errBuf = '';
   const onData = (d) => {
     const s = d.toString();
@@ -302,8 +426,12 @@ const runYtDlp = (args, videoId) => new Promise((resolve, reject) => {
   };
   proc.stdout.on('data', onData);
   proc.stderr.on('data', (d) => { onData(d); errBuf += d.toString(); });
-  proc.on('error', reject);
+  proc.on('error', (error) => {
+    removeCookieDir(cookieAuth?.cookieDir);
+    reject(error);
+  });
   proc.on('close', (code) => {
+    removeCookieDir(cookieAuth?.cookieDir);
     if (code === 0) {
       mainWindow?.webContents.send('yt:dl-progress', { videoId, pct: 100 });
       resolve();
@@ -425,10 +553,15 @@ const cacheStream = (videoId, url) => {
 const getStreamUrl = async (videoId, args) => {
   const watchUrl = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
   const { cmd, prefix } = ytdlpBase();
-  const { stdout } = await execFileAsync(cmd, [...prefix, '--js-runtimes', 'node', '-g', '--no-playlist', '--no-warnings', ...args, '-f', 'bestaudio[ext=m4a]/bestaudio/best', watchUrl], { timeout: 90000, maxBuffer: 1024 * 1024 });
-  const audioUrl = stdout.trim().split(/\r?\n/)[0];
-  if (!audioUrl) throw new Error('yt-dlp nie zwrócił adresu audio');
-  return audioUrl;
+  const cookieAuth = ytdlpCookieArgs();
+  try {
+    const { stdout } = await execFileAsync(cmd, [...prefix, '--js-runtimes', 'node', '-g', '--no-playlist', '--no-warnings', ...args, ...(cookieAuth?.args || []), '-f', 'bestaudio[ext=m4a]/bestaudio/best', watchUrl], { timeout: 90000, maxBuffer: 1024 * 1024 });
+    const audioUrl = stdout.trim().split(/\r?\n/)[0];
+    if (!audioUrl) throw new Error('yt-dlp nie zwrócił adresu audio');
+    return audioUrl;
+  } finally {
+    removeCookieDir(cookieAuth?.cookieDir);
+  }
 };
 ipcMain.handle('yt:stream', async (_e, videoId) => {
   try {
