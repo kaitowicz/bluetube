@@ -19,9 +19,26 @@ Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie.
 - Pamięć ostatniego utworu i cache zakładek
 - Discord Rich Presence — pokazuje aktualnie odtwarzany utwór
 
+## Zrzuty ekranu
+
+Zrzuty z wersji **2.0.0** (Windows).
+
+| Strona główna | Odtwarzacz z utworem |
+| --- | --- |
+| ![Strona główna](docs/screenshots/home.png) | ![Odtwarzacz](docs/screenshots/player.png) |
+
+| Playlisty | Wyszukiwarka |
+| --- | --- |
+| ![Playlisty](docs/screenshots/playlists.png) | ![Wyniki wyszukiwania](docs/screenshots/search.png) |
+
+| Pobrane | Ustawienia |
+| --- | --- |
+| ![Pobrane](docs/screenshots/downloads.png) | ![Ustawienia](docs/screenshots/settings.png) |
+
 ## Pobieranie
 
-- **Wersja 1.0.0** — instalator wymaga uprawnień administratora (uruchom instalator jako administrator). Ograniczenie zostanie usunięte w kolejnych wydaniach.
+- **Wersja 2.0.0** — aktualna stabilna wersja, pobierz ją z [GitHub Releases](https://github.com/kaitowicz/bluetube/releases/latest).
+- **Wersja 1.0.0** — wycofana. Jest uszkodzona i nie planuje się jej naprawy. Nie instaluj jej — korzystaj z 2.0.0.
 
 ## Wymagania (rozwój)
 

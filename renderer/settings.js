@@ -5,7 +5,7 @@
     lang: 'auto', // auto | pl | en
     discord: { enabled: true, clientId: '' },
     playback: { volume: 80 },
-    appearance: { bg: true, viz: true, cracks: false, bgStyle: 'aurora' },
+    appearance: { bg: true, viz: true, cracks: false, bgStyle: 'aurora', bgTheme: 'ocean' },
     widget: { enabled: false, cover: true, artist: true, progress: true, time: true, eq: true, accent: '#38bdf8', scale: 1, theme: 'glass' },
   };
 

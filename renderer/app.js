@@ -27,6 +27,15 @@ const state = {
 const safe = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const thumb = (item) => item.thumbnail || item.thumbnails?.[0]?.url || '';
 const artistOf = (item) => item.artists?.[0]?.name || item.artist || item.author || '';
+// nazwa artysty jako klikalny link do profilu (jak w YT Music)
+const artistLink = (item) => {
+  const name = artistOf(item);
+  if (!name) return '';
+  const id = item.artistId || item.channelId || '';
+  return id
+    ? `<span class="artist-link" data-artist="${safe(id)}">${safe(name)}<svg class="artist-go" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M14 3v10l3.2-1.69l.22-.03c.29 0 .55.12.74.32l.74.77l-4.9 4.2c-.26.27-.61.43-1 .43H6.5c-.77 0-1.5-.7-1.5-1.5v-4.36c0-.61.35-1.14.85-1.34l4.94-2.2L12 7.47V3a1 1 0 0 1 1-1a1 1 0 0 1 1 1M5 19h8v3H5z"/></svg></span>`
+    : safe(name);
+};
 const durOf = (item) => item.length || item.duration || '';
 const itemData = (item) => encodeURIComponent(JSON.stringify(item));
 
@@ -174,7 +183,7 @@ const cardHtml = (item) => `
   <article class="card" data-item="${itemData(item)}">
     <span class="thumb"><img src="${safe(thumb(item))}" alt="" loading="lazy" /></span>
     <div class="card-title">${safe(item.title)}</div>
-    <div class="card-sub">${safe(artistOf(item) || item.views || 'YouTube Music')}</div>
+    <div class="card-sub">${artistOf(item) ? artistLink(item) : safe(item.views || 'YouTube Music')}</div>
   </article>`;
 
 const rowHtml = (item, opts = {}) => `
@@ -182,7 +191,7 @@ const rowHtml = (item, opts = {}) => `
     <span class="thumb"><img src="${safe(thumb(item))}" alt="" loading="lazy" /></span>
     <div class="row-main">
       <div class="row-title">${safe(item.title)}</div>
-      <div class="row-sub">${safe(artistOf(item) || item.views || '')}</div>
+      <div class="row-sub">${artistOf(item) ? artistLink(item) : safe(item.views || '')}</div>
     </div>
     <span class="row-dur">${safe(durOf(item))}</span>
     <button class="row-more" data-i18n-title="more" title="${safe(t('more'))}">⋯</button>
@@ -255,6 +264,8 @@ async function view(name) {
 function bindItems() {
   content.querySelectorAll('[data-item]').forEach((el) => {
     el.onclick = (e) => {
+      const art = e.target.closest('.artist-link');
+      if (art) { openItem({ channelId: art.dataset.artist, title: art.textContent }); return; }
       const item = JSON.parse(decodeURIComponent(el.dataset.item));
       if (e.target.closest('.row-add')) { addToQueue(item); return; }
       if (e.target.closest('.row-more')) { openTrackMenu(item, undefined, undefined, e.target.closest('.row-more')); return; }
@@ -273,6 +284,8 @@ function bindItems() {
 function bindQueueRows(tracks, root = content) {
   root.querySelectorAll('.row').forEach((el) => {
     el.onclick = (e) => {
+      const art = e.target.closest('.artist-link');
+      if (art) { openItem({ channelId: art.dataset.artist, title: art.textContent }); return; }
       const item = JSON.parse(decodeURIComponent(el.dataset.item));
       if (e.target.closest('.row-add')) { addToQueue(item); return; }
       if (e.target.closest('.row-more')) { openTrackMenu(item, undefined, undefined, e.target.closest('.row-more')); return; }
@@ -561,6 +574,18 @@ async function renderSettings() {
             <option value="galaxy" ${s.appearance.bgStyle === 'galaxy' ? 'selected' : ''}>${safe(t('bgStyleGalaxy'))}</option>
             <option value="matrix" ${s.appearance.bgStyle === 'matrix' ? 'selected' : ''}>${safe(t('bgStyleMatrix'))}</option>
             <option value="stars" ${s.appearance.bgStyle === 'stars' ? 'selected' : ''}>${safe(t('bgStyleStars'))}</option>
+            <option value="wave" ${s.appearance.bgStyle === 'wave' ? 'selected' : ''}>${safe(t('bgStyleWave'))}</option>
+            <option value="ember" ${s.appearance.bgStyle === 'ember' ? 'selected' : ''}>${safe(t('bgStyleEmber'))}</option>
+            <option value="rain" ${s.appearance.bgStyle === 'rain' ? 'selected' : ''}>${safe(t('bgStyleRain'))}</option>
+            <option value="beams" ${s.appearance.bgStyle === 'beams' ? 'selected' : ''}>${safe(t('bgStyleBeams'))}</option>
+          </select>
+        </div>
+        <div class="set-row" id="setBgThemeRow" style="display:${s.appearance.bg ? 'flex' : 'none'}"><label for="setBgTheme">${safe(t('setBgTheme'))}</label>
+          <select id="setBgTheme" class="set-input">
+            <option value="ocean" ${s.appearance.bgTheme === 'ocean' ? 'selected' : ''}>${safe(t('themeOcean'))}</option>
+            <option value="nebula" ${s.appearance.bgTheme === 'nebula' ? 'selected' : ''}>${safe(t('themeNebula'))}</option>
+            <option value="sunset" ${s.appearance.bgTheme === 'sunset' ? 'selected' : ''}>${safe(t('themeSunset'))}</option>
+            <option value="mono" ${s.appearance.bgTheme === 'mono' ? 'selected' : ''}>${safe(t('themeMono'))}</option>
           </select>
         </div>
         <label class="set-check"><input type="checkbox" id="setViz" ${s.appearance.viz ? 'checked' : ''} /> ${safe(t('setVisualizer'))}</label>
@@ -621,12 +646,15 @@ async function renderSettings() {
   $('#setBg').onchange = (e) => {
     window.saveSettings({ appearance: { bg: e.target.checked } });
     $('#setBgStyleRow').style.display = e.target.checked ? 'flex' : 'none';
+    $('#setBgThemeRow').style.display = e.target.checked ? 'flex' : 'none';
   };
   $('#setBgStyle').onchange = (e) => window.saveSettings({ appearance: { bgStyle: e.target.value } });
+  $('#setBgTheme').onchange = (e) => window.saveSettings({ appearance: { bgTheme: e.target.value } });
   reloadOnChange('#setViz', 'viz');
   reloadOnChange('#setCracks', 'cracks');
   enhanceSelect($('#setLang'));
   enhanceSelect($('#setBgStyle'));
+  enhanceSelect($('#setBgTheme'));
 
   // widget Now Playing (OBS Browser Source)
   const refreshWidgetUrl = async () => {
@@ -745,13 +773,14 @@ async function renderArtist(channelId) {
   const a = await ytmusic.artist(channelId);
   const songs = a.songs || [];
   const stat = [a.monthlyListeners && `${a.monthlyListeners} ${t('monthlyListeners')}`, a.subscribers].filter(Boolean).join(' · ');
+  const hasContent = songs.length || a.albums?.length || a.videos?.length || a.playlists?.length;
 
   content.innerHTML = `
     <div class="hero">
       <img class="hero-art artist-art" src="${safe(a.thumbnail)}" alt="" />
       <div>
         <h1>${safe(a.name)}</h1>
-        <p>${safe(stat || t('artist'))}</p>
+        <p>${safe(stat || (a.kind === 'channel' ? t('channel') : t('artist')))}</p>
         <div style="margin-top:14px;display:flex;gap:10px">
           ${songs.length ? `<button class="btn btn-primary" id="artistPlay">▶ ${safe(t('play'))}</button><button class="btn btn-ghost" id="artistShuffle">⇄ ${safe(t('shuffleBtn'))}</button>` : ''}
         </div>
@@ -760,8 +789,9 @@ async function renderArtist(channelId) {
     ${songs.length ? `<div class="section"><div class="section-head"><h2>${safe(t('topSongs'))}</h2></div><div class="row-list" id="artistSongs">${songs.map((s) => rowHtml(s, { playing: isCurrent(s) })).join('')}</div></div>` : ''}
     ${a.albums?.length ? `<div class="section"><div class="section-head"><h2>${safe(t('albums'))}</h2></div><div class="card-grid">${a.albums.map(cardHtml).join('')}</div></div>` : ''}
     ${a.videos?.length ? `<div class="section"><div class="section-head"><h2>${safe(t('videos'))}</h2></div><div class="row-list" id="artistVideos">${a.videos.map((v) => rowHtml(v, { playing: isCurrent(v) })).join('')}</div></div>` : ''}
+    ${a.playlists?.length ? `<div class="section"><div class="section-head"><h2>${safe(t('playlists'))}</h2></div><div class="card-grid">${a.playlists.map(cardHtml).join('')}</div></div>` : ''}
     ${a.related?.length ? `<div class="section"><div class="section-head"><h2>${safe(t('relatedArtists'))}</h2></div><div class="card-grid">${a.related.map(cardHtml).join('')}</div></div>` : ''}
-    ${!songs.length && !a.albums?.length ? `<div class="empty">${safe(t('noArtistData'))}</div>` : ''}
+    ${!hasContent ? `<div class="empty">${safe(t('noArtistData'))}</div>` : ''}
   `;
   if (songs.length) {
     $('#artistPlay').onclick = () => playQueue(songs, 0);
@@ -771,6 +801,8 @@ async function renderArtist(channelId) {
   if (a.videos?.length) bindQueueRows(a.videos, $('#artistVideos'));
   content.querySelectorAll('.card-grid [data-item]').forEach((el) => {
     el.onclick = (e) => {
+      const art = e.target.closest('.artist-link');
+      if (art) { openItem({ channelId: art.dataset.artist, title: art.textContent }); return; }
       const item = JSON.parse(decodeURIComponent(el.dataset.item));
       if (e.target.closest('.row-add')) { addToQueue(item); return; }
       if (item.videoId) flashEl(el);
