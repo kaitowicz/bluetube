@@ -2,7 +2,7 @@
   "versions": [
     {
       "version": "2.0.0",
-      "status": "stable",
+      "status": "unstable",
       "url": "https://github.com/kaitowicz/bluetube/releases/latest"
     },
     {
