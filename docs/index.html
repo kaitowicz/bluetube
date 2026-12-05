@@ -51,6 +51,17 @@
   .plat{border:1px solid var(--line);border-radius:999px;padding:5px 14px;font-size:12px;color:var(--muted);background:rgba(255,255,255,.02)}
   .plat b{color:var(--text);font-weight:600}
   .plat .soon{color:#fbbf24;border-color:rgba(251,191,36,.35)}
+  .vt-badge{
+    display:inline-flex;align-items:center;gap:10px;text-decoration:none;
+    border:1px solid rgba(86,204,242,.45);border-radius:999px;
+    padding:10px 22px;font-size:14px;font-weight:700;color:#fff;
+    background:linear-gradient(90deg,rgba(57,78,255,.25),rgba(86,204,242,.15));
+    box-shadow:0 8px 30px rgba(57,78,255,.35),0 0 0 1px rgba(86,204,242,.15) inset;
+    transition:.2s;
+  }
+  .vt-badge:hover{transform:translateY(-2px);box-shadow:0 12px 40px rgba(57,78,255,.5),0 0 0 1px rgba(86,204,242,.25) inset}
+  .vt-badge svg{width:20px;height:20px;flex:none}
+  .vt-badge small{display:block;font-size:11px;font-weight:500;color:#9fd8f5;letter-spacing:.02em}
 
   /* ---------- screenshot ---------- */
   .shot-wrap{position:relative;padding:0 20px}
@@ -190,6 +201,12 @@
   <div class="cta">
     <a class="btn btn-primary" href="https://github.com/kaitowicz/bluetube/releases/latest">Pobierz na Windows</a>
     <a class="btn btn-ghost" href="#funkcje">Poznaj funkcje</a>
+  </div>
+  <div style="margin-top:22px">
+    <a class="vt-badge" href="https://www.virustotal.com/gui/file/f91051ab5bbf2885b80b1a664e05f456f448ee197b9d35c76751185c15137d2b" target="_blank" rel="noopener">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#56ccf2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z"/><path d="m9 12 2 2 4-4"/></svg>
+      <span>Zatwierdzone przez VirusTotal<small>Kliknij, aby zobaczyć raport skanowania</small></span>
+    </a>
   </div>
   <div class="meta">
     <span class="plat"><b>Windows</b> · dostępne</span>
