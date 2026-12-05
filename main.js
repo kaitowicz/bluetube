@@ -98,6 +98,15 @@ const npHandler = (req, res) => {
     if (lastNpData) res.write(`data: ${JSON.stringify(lastNpData)}\n\n`);
     return;
   }
+  // scalone arkusze motywów widgetu (mods/wthemes/*.css) — wbudowane + userData
+  if (url.pathname === '/wthemes.css') {
+    const css = scanMods().filter((m) => m.kind === 'wtheme')
+      .map((m) => { try { return `\n/* ${m.id} */\n${fs.readFileSync(m.path, 'utf8')}\n`; } catch (_) { return ''; } })
+      .join('');
+    res.writeHead(200, { 'Content-Type': 'text/css', 'Cache-Control': 'no-cache' });
+    res.end(css);
+    return;
+  }
   const rel = url.pathname === '/' ? 'nowplaying.html' : decodeURIComponent(url.pathname.slice(1));
   const fp = path.normalize(path.join(__dirname, 'renderer', rel));
   if (!fp.startsWith(path.join(__dirname, 'renderer')) || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
@@ -253,7 +262,7 @@ ipcMain.on('mini:command', (_e, cmd) => {
   sendToMain('mini:command', cmd);
 });
 
-/* ---------- Mody: motywy (themes/*.json) i animacje (anims/*.js) ----------
+/* ---------- Mody: motywy (themes/*.json), animacje (anims/*.js), wizualizery (vizs/*.js), motywy widgetu (wthemes/*.css) ----------
  * Dwa źródła: wbudowane mods/ przy main.js (shipped) i userData/mods (instalowane
  * z zipów). UserData ma pierwszeństwo przy kolizji id. */
 const userModsDir = path.join(app.getPath('userData'), 'mods');
@@ -266,19 +275,25 @@ const MOD_DIRS = [
 const scanMods = () => {
   const found = new Map(); // "kind:id" -> entry (późniejszy root nadpisuje)
   for (const { root, priority } of MOD_DIRS) {
-    for (const [dir, kind] of [['themes', 'theme'], ['anims', 'anim']]) {
+    for (const [dir, kind] of [['themes', 'theme'], ['anims', 'anim'], ['vizs', 'viz'], ['wthemes', 'wtheme']]) {
       const abs = path.join(root, dir);
       let files = [];
       try { files = fs.readdirSync(abs); } catch (_) { continue; }
+      const wantExt = { theme: '.json', anim: '.js', viz: '.js', wtheme: '.css' }[kind];
       for (const f of files) {
         const ext = path.extname(f).toLowerCase();
-        if ((kind === 'theme' && ext !== '.json') || (kind === 'anim' && ext !== '.js')) continue;
+        if (ext !== wantExt) continue;
         const id = path.basename(f, ext);
         if (!/^[\w-]+$/.test(id)) continue;
         const filePath = path.join(abs, f);
         let name = id;
         if (kind === 'theme') {
           try { name = JSON.parse(fs.readFileSync(filePath, 'utf8')).name || id; } catch (_) {}
+        } else if (kind === 'wtheme') {
+          // nazwa z opcjonalnego markera /* name: ... */ na początku pliku
+          try {
+            name = fs.readFileSync(filePath, 'utf8').slice(0, 400).match(/\/\*\s*name\s*:\s*([^*]+?)\s*\*\//)?.[1]?.trim() || id;
+          } catch (_) {}
         }
         found.set(`${kind}:${id}`, { kind, id, name, path: filePath, priority });
       }
@@ -309,7 +324,7 @@ const unzipTo = async (zipPath, destDir) => {
   ]);
 };
 
-const collectModFiles = (dir, out = { themes: [], anims: [] }) => {
+const collectModFiles = (dir, out = { themes: [], anims: [], vizs: [], wthemes: [] }) => {
   let entries = [];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return out; }
   for (const e of entries) {
@@ -317,6 +332,8 @@ const collectModFiles = (dir, out = { themes: [], anims: [] }) => {
     if (e.isDirectory()) collectModFiles(p, out);
     else if (e.isFile() && /(^|[\\/])themes[\\/][^\\/]+\.json$/i.test(p)) out.themes.push(p);
     else if (e.isFile() && /(^|[\\/])anims[\\/][^\\/]+\.js$/i.test(p)) out.anims.push(p);
+    else if (e.isFile() && /(^|[\\/])vizs[\\/][^\\/]+\.js$/i.test(p)) out.vizs.push(p);
+    else if (e.isFile() && /(^|[\\/])wthemes[\\/][^\\/]+\.css$/i.test(p)) out.wthemes.push(p);
   }
   return out;
 };
@@ -330,7 +347,7 @@ ipcMain.handle('mods:import', async () => {
   });
   if (canceled || !filePaths.length) return { ok: false, canceled: true };
 
-  const result = { ok: true, themes: 0, anims: 0, errors: [] };
+  const result = { ok: true, themes: 0, anims: 0, vizs: 0, wthemes: 0, errors: [] };
   const tmp = path.join(os.tmpdir(), `bluetube-mods-${Date.now()}`);
   try {
     await unzipTo(filePaths[0], tmp);
@@ -349,10 +366,13 @@ ipcMain.handle('mods:import', async () => {
       for (const src of list) {
         const dest = path.join(destDir, path.basename(src));
         try {
-          if (kind === 'theme') JSON.parse(fs.readFileSync(src, 'utf8'));
-          else if (!fs.readFileSync(src, 'utf8').includes('drawMod_')) throw new Error('brak drawMod_');
+          const srcText = fs.readFileSync(src, 'utf8');
+          if (kind === 'theme') JSON.parse(srcText);
+          else if (kind === 'anim' && !srcText.includes('drawMod_')) throw new Error('brak drawMod_');
+          else if (kind === 'viz' && !srcText.includes('drawViz_')) throw new Error('brak drawViz_');
+          else if (kind === 'wtheme' && !srcText.includes('data-theme')) throw new Error('brak data-theme');
           fs.copyFileSync(src, dest);
-          result[kind === 'theme' ? 'themes' : 'anims']++;
+          result[dirName]++;
         } catch (err) {
           result.errors.push(`${path.basename(src)}: ${err.message}`);
         }
@@ -360,7 +380,9 @@ ipcMain.handle('mods:import', async () => {
     };
     install('theme', 'themes', files.themes);
     install('anim', 'anims', files.anims);
-    if (!result.themes && !result.anims) result.ok = false;
+    install('viz', 'vizs', files.vizs);
+    install('wtheme', 'wthemes', files.wthemes);
+    if (!result.themes && !result.anims && !result.vizs && !result.wthemes) result.ok = false;
   } catch (err) {
     result.ok = false;
     result.errors.push(err.message || String(err));
@@ -634,6 +656,66 @@ ipcMain.handle('yt:create-playlist', (_e, title) => safeCall(async () => {
   return typeof res === 'string' ? res : (res?.playlistId || res?.id || res?.browseId || '');
 }));
 
+/* ---------- Playlisty: eksport/import JSON ---------- */
+const isVideoId = (v) => typeof v === 'string' && /^[\w-]{11}$/.test(v);
+// videoId z linku (watch?v=, youtu.be/, /shorts/, /embed/) albo goły 11-znakowy id
+const vidFromString = (s) => {
+  const str = String(s || '');
+  if (isVideoId(str)) return str;
+  const m = str.match(/[?&]v=([\w-]{11})/)
+    || str.match(/(?:youtu\.be|shorts|embed|live)\/([\w-]{11})/);
+  return m ? m[1] : '';
+};
+
+ipcMain.handle('yt:export-playlist', async (_e, data, defaultName) => {
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  const safe = String(defaultName || 'playlist').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim() || 'playlist';
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    title: 'Eksportuj playlistę do JSON',
+    defaultPath: path.join(app.getPath('documents'), `${safe}.json`),
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+  });
+  if (canceled || !filePath) return false;
+  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
+  return true;
+});
+
+ipcMain.handle('yt:import-playlist', async () => {
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Importuj playlistę z JSON',
+    filters: [{ name: 'JSON', extensions: ['json'] }],
+    properties: ['openFile'],
+  });
+  if (canceled || !filePaths.length) return null;
+  try {
+    const j = JSON.parse(fs.readFileSync(filePaths[0], 'utf8'));
+    // akceptujemy: {name, links:[url...]} (nasz format), {tracks|items|songs:[...]}
+    // albo gołą tablicę stringów/obiektów
+    const raw = Array.isArray(j) ? j : (j.links || j.tracks || j.items || j.songs || []);
+    const vidOf = (t) => {
+      if (typeof t === 'string') return vidFromString(t);
+      if (!t || typeof t !== 'object') return '';
+      return t.videoId || t.video_id || (isVideoId(t.id) ? t.id : '') || vidFromString(t.url || t.link || '');
+    };
+    const tracks = (Array.isArray(raw) ? raw : []).map((t) => {
+      const thumbs = Array.isArray(t?.thumbnails) ? t.thumbnails : null;
+      return {
+        videoId: vidOf(t),
+        title: typeof t === 'string' ? '' : (t?.title || t?.name || ''),
+        artist: typeof t === 'string' ? '' : (t?.artist || t?.author || t?.artists?.[0]?.name || ''),
+        album: typeof t === 'string' ? '' : (t?.album?.name || t?.album || ''),
+        duration: typeof t === 'string' ? '' : (t?.duration || ''),
+        thumbnail: typeof t === 'string' ? '' : (t?.thumbnail || thumbs?.[thumbs.length - 1]?.url || ''),
+      };
+    }).filter((t) => t.videoId);
+    const name = (!Array.isArray(j) && (j?.name || j?.title)) || path.basename(filePaths[0], path.extname(filePaths[0]));
+    return { name: String(name).slice(0, 100), tracks };
+  } catch (err) {
+    return { error: err.message || String(err) };
+  }
+});
+
 // Bundled binaries (extraResources -> resources/bin, dev -> vendor/bin) z fallbackiem na systemowe.
 const BIN_DIRS = [path.join(process.resourcesPath || '', 'bin'), path.join(__dirname, 'vendor', 'bin')];
 const findBin = (name) => BIN_DIRS.map((d) => path.join(d, name)).find((p) => fs.existsSync(p)) || null;
@@ -676,10 +758,10 @@ const getFfmpegExe = async () => {
   return null;
 };
 
-const runYtDlp = (args, videoId) => new Promise((resolve, reject) => {
+const runYtDlp = (args, videoId, extraArgs = []) => new Promise((resolve, reject) => {
   const { cmd, prefix } = ytdlpBase();
   const cookieAuth = ytdlpCookieArgs();
-  const proc = spawn(cmd, [...prefix, ...args, ...(cookieAuth?.args || [])], { windowsHide: true });
+  const proc = spawn(cmd, [...prefix, ...extraArgs, ...args, ...(cookieAuth?.args || [])], { windowsHide: true });
   let errBuf = '';
   const onData = (d) => {
     const s = d.toString();
@@ -724,7 +806,14 @@ ipcMain.handle('yt:download', async (_e, { videoId, title, exportMode, thumbnail
     }
     const url = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
     // 1) surowe audio do katalogu temp — stamtąd nie zostaje nic w Music
-    await runYtDlp(['--newline', '--no-playlist', '--no-warnings', '-f', 'bestaudio/best', '-o', path.join(tmpDir, 'audio.%(ext)s'), url], videoId);
+    const dlArgs = ['--newline', '--js-runtimes', 'node', '--no-playlist', '--no-warnings', '-f', 'bestaudio[ext=m4a]/bestaudio/best', '-o', path.join(tmpDir, 'audio.%(ext)s'), url];
+    try {
+      await runYtDlp(dlArgs, videoId);
+    } catch (e) {
+      // część utworów ma puste formaty dla domyślnych klientów — android client zwraca audio
+      if (!/format is not available/i.test(e?.message || '')) throw e;
+      await runYtDlp(dlArgs, videoId, ['--extractor-args', 'youtube:player_client=android']);
+    }
     const src = fs.readdirSync(tmpDir).map((f) => path.join(tmpDir, f)).find((f) => /\.(webm|m4a|opus|ogg|mp4|aac|mp3|flac)$/i.test(f));
     if (!src) throw new Error('yt-dlp nie zapisał pliku audio');
     // 2) konwersja do MP3 prosto do docelowego pliku

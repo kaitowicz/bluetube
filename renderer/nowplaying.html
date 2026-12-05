@@ -17,25 +17,19 @@
       display: flex; align-items: center; gap: 3.5cqw;
       padding: 4cqh 5cqw;
       border-radius: 2.6cqh;
-      background: linear-gradient(115deg, rgba(9,20,46,.94) 0%, rgba(13,28,60,.9) 55%, rgba(23,42,84,.92) 100%);
-      border: 1px solid rgba(125,190,255,.28);
-      box-shadow: 0 16px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(160,210,255,.12), 0 0 34px rgba(56,189,248,.1);
+      background: transparent;
+      border: 1px solid transparent;
+      box-shadow: none;
       color: #eef6ff;
       overflow: hidden;
     }
+    /* motywy kart (glass/neon/liquid/...) to mody mods/wthemes/*.css —
+       ::before/::after zostają dla nich; domyślnie wyłączone */
     #card::before {
-      content: ''; position: absolute; inset: 0; pointer-events: none;
-      background: radial-gradient(60% 120% at 85% -10%, rgba(56,189,248,.16), transparent 60%);
+      content: ''; position: absolute; inset: 0; pointer-events: none; display: none;
     }
-    #card[data-theme="minimal"] {
-      background: transparent; border-color: transparent;
-      box-shadow: none;
-    }
+    #card[data-theme="minimal"] { background: transparent; border-color: transparent; box-shadow: none; }
     #card[data-theme="minimal"]::before { display: none; }
-    #card[data-theme="neon"] {
-      border-color: var(--acc, #38bdf8);
-      box-shadow: 0 0 30px var(--acc, #38bdf8), 0 0 60px color-mix(in srgb, var(--acc, #38bdf8) 40%, transparent), 0 16px 50px rgba(0,0,0,.55);
-    }
 
     #art {
       height: 76%; aspect-ratio: 1; flex: none; border-radius: 24%; object-fit: cover;

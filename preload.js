@@ -15,6 +15,8 @@ contextBridge.exposeInMainWorld('ytmusic', {
   trackPlay: (videoId) => ipcRenderer.invoke('yt:track-play', videoId),
   addToPlaylist: (playlistId, videoIds) => ipcRenderer.invoke('yt:add-to-playlist', playlistId, videoIds),
   createPlaylist: (title) => ipcRenderer.invoke('yt:create-playlist', title),
+  exportPlaylist: (data, name) => ipcRenderer.invoke('yt:export-playlist', data, name),
+  importPlaylist: () => ipcRenderer.invoke('yt:import-playlist'),
   download: (args) => ipcRenderer.invoke('yt:download', args),
   onDlProgress: (callback) => ipcRenderer.on('yt:dl-progress', (_event, p) => callback(p)),
   downloads: () => ipcRenderer.invoke('yt:downloads'),

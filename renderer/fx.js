@@ -6,11 +6,13 @@
   const viz = document.getElementById('viz');
   const bg = document.getElementById('bgCanvas');
   const fxCfg = window.getSettings?.() || {};
-  // bg + bgStyle podmieniamy na żywo (poll co ~0.5s) — zmiana w Ustawieniach
-  // nie wymaga przeładowania okna; viz/cracks dalej wymagają reloadu
+  // bg + bgStyle + vizStyle podmieniamy na żywo (poll co ~0.5s) — zmiana
+  // w Ustawieniach nie wymaga przeładowania okna; viz/cracks wymagają reloadu
   let BG_ON = fxCfg.appearance?.bg !== false;
   let BG_STYLE = fxCfg.appearance?.bgStyle || 'aurora';
   let BG_THEME = fxCfg.appearance?.bgTheme || 'ocean';
+  let VIZ_STYLE = fxCfg.appearance?.vizStyle || 'bars';
+  let VIZ_SENS = (fxCfg.appearance?.vizSensitivity ?? 100) / 100;
   let bgPoll = -1;
 
   const VIZ_ON = fxCfg.appearance?.viz !== false;
@@ -21,7 +23,10 @@
    * Motywy (palety) i animacje tła to pliki modów:
    *   mods/themes/<id>.json — { id, name, blobs, dust, stars, viz }
    *   mods/anims/<id>.js   — drawMod_<id>(t, ctx, env) [+ resetMod_<id>(env)]
+   *   mods/vizs/<id>.js    — drawViz_<id>(t, ctx, env) [+ resetViz_<id>(env)]
    * env = { W, H, DPR, mouse:{x,y}, theme:()=>paleta }
+   * Dla wizualizerów env = { W, H, DPR, theme, viz:{ vals, peaks, energy, level, playing, bars } }
+   * (W/H = rozmiar canvasa wizualizera, vals/peaks = Float32Array długości bars)
    * Wbudowane mods/ (przy main.js) i zainstalowane userData/mods —
    * lista i zawartość przychodzą przez IPC (window.ytmusic.mods). */
 
@@ -47,6 +52,9 @@
   const animDraws = {};
   const animResets = {};
   const animNames = {};
+  const vizDraws = {};
+  const vizResets = {};
+  const vizNames = {};
 
   const normalizeTheme = (j) => ({
     blobs: Array.isArray(j.blobs) ? j.blobs : [],
@@ -62,6 +70,9 @@
     for (const k of Object.keys(animDraws)) delete animDraws[k];
     for (const k of Object.keys(animResets)) delete animResets[k];
     for (const k of Object.keys(animNames)) delete animNames[k];
+    for (const k of Object.keys(vizDraws)) delete vizDraws[k];
+    for (const k of Object.keys(vizResets)) delete vizResets[k];
+    for (const k of Object.keys(vizNames)) delete vizNames[k];
     let list = [];
     try { list = (await window.ytmusic?.mods?.list?.()) || []; } catch (_) {}
     await Promise.all(list.map(async (m) => {
@@ -85,11 +96,24 @@
             if (typeof rs === 'function') animResets[m.id] = rs;
           }
         } catch (_) {}
+      } else if (m.kind === 'viz') {
+        try {
+          // eval w scope globalnym — plik definiuje drawViz_<id>/resetViz_<id>
+          (0, eval)(src);
+          const fn = globalThis[`drawViz_${m.id}`];
+          if (typeof fn === 'function') {
+            vizDraws[m.id] = fn;
+            vizNames[m.id] = m.name || m.id;
+            const rs = globalThis[`resetViz_${m.id}`];
+            if (typeof rs === 'function') vizResets[m.id] = rs;
+          }
+        } catch (_) {}
       }
     }));
     window.__modsDebug = {
       themes: Object.keys(THEMES),
       anims: Object.keys(animDraws),
+      vizs: Object.keys(vizDraws),
       total: list.length,
     };
   }
@@ -97,6 +121,7 @@
   window.__fxReloadMods = async () => {
     await loadMods();
     resetAllAnims();
+    resetAllViz();
   };
 
   const theme = () => THEMES[BG_THEME] || THEMES.ocean || FALLBACK_THEME;
@@ -115,6 +140,12 @@
     }
   }
 
+  function resetAllViz() {
+    for (const id of Object.keys(vizResets)) {
+      try { vizResets[id](vizEnv); } catch (_) {}
+    }
+  }
+
   function pollBg(t) {
     if (t - bgPoll < 0.5) return;
     bgPoll = t;
@@ -122,6 +153,8 @@
     if (!a) return;
     BG_ON = a.bg !== false;
     BG_STYLE = a.bgStyle || 'aurora';
+    VIZ_STYLE = a.vizStyle || 'bars';
+    VIZ_SENS = (a.vizSensitivity ?? 100) / 100;
     if (a.bgTheme && a.bgTheme !== BG_THEME) {
       BG_THEME = a.bgTheme;
       // paleta zmienia się na żywo — reset cząstek zależnych od kolorów
@@ -251,6 +284,13 @@
   const realVals = new Float32Array(BARS);
   let lastFreqAvg = 0;
 
+  // env dla modów wizualizera — W/H i pola viz aktualizowane co klatkę
+  const vizEnv = {
+    W: 0, H: 0, DPR,
+    theme,
+    viz: { vals, peaks, energy: 0, level: 0, playing: false, bars: BARS },
+  };
+
   // pełny reload capture path — wywoływany na 'loadstart' każdego elementu audio
   function resetVizAudio() {
     peaks.fill(0); crackArms.fill(0); crackGrow.fill(0); armed.fill(1);
@@ -276,6 +316,7 @@
       crackCv.height = Math.round((crackCv.clientHeight || 900) * DPR);
       cctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     }
+    resetAllViz();
   }
 
   const clearCracks = () => {
@@ -336,7 +377,7 @@
         + Math.sin(t * 9.1 + p * 0.53) * 0.18;
       const shaped = 0.12 + 0.88 * Math.max(0, s);
       const synth = shaped * wgt * energy * beat * (0.75 + 0.25 * Math.sin(t * 0.9 + i * 0.35));
-      const target = hasReal ? Math.max(realVals[i] * 1.3, synth * 0.35) : synth;
+      const target = Math.min(1, (hasReal ? Math.max(realVals[i] * 1.3, synth * 0.35) : synth) * VIZ_SENS);
       vals[i] += (target - vals[i]) * (target > vals[i] ? 0.5 : 0.14);
       level += vals[i];
     }
@@ -344,6 +385,39 @@
 
     if (level < 0.015 && !playing) return; // pauza — kreski zostają zamrożone, reset dopiero przy zmianie utworu
 
+    // max hold na szczyt + armed/disarmed: słupek musi opaść poniżej progu,
+    // żeby przy następnym podejściu do góry znowu pękło — działa zawsze, nie tylko na rekordzie
+    for (let i = 0; i < BARS; i++) {
+      const v = Math.min(1, vals[i] * 1.35);
+      if (v > peaks[i]) peaks[i] = v;
+      if (CRACKS_ON && v > 0.75) {
+        if (armed[i]) {
+          crackArms[i] = Math.min(60, crackArms[i] + 2);
+          crackGrow[i] = 0.3;
+          armed[i] = 0;
+        }
+      } else if (v < 0.55) {
+        armed[i] = 1;
+      }
+      crackGrow[i] += ((crackArms[i] > 0 ? 1 : 0) - crackGrow[i]) * 0.18;
+    }
+
+    vizEnv.W = VW;
+    vizEnv.H = VH;
+    vizEnv.viz.energy = energy;
+    vizEnv.viz.level = level;
+    vizEnv.viz.playing = playing;
+    const vfn = vizDraws[VIZ_STYLE] || vizDraws.bars;
+    if (vfn) {
+      try { vfn(t, vctx, vizEnv); } catch (_) {}
+    } else {
+      drawBarsFallback();
+    }
+    drawCracks();
+  }
+
+  // awaryjny styl — klasyczne słupki, gdyby żaden mod wizualizera się nie wczytał
+  function drawBarsFallback() {
     const vz = theme().viz;
     const grad = vctx.createLinearGradient(0, VH, 0, 0);
     grad.addColorStop(0, `rgba(${vz[0]},0.95)`);
@@ -356,19 +430,6 @@
 
     for (let i = 0; i < BARS; i++) {
       const v = Math.min(1, vals[i] * 1.35);
-      // max hold na szczyt + armed/disarmed: słupek musi opaść poniżej progu,
-      // żeby przy następnym podejściu do góry znowu pękło — działa zawsze, nie tylko na rekordzie
-      if (v > peaks[i]) peaks[i] = v;
-      if (CRACKS_ON && v > 0.75) {
-        if (armed[i]) {
-          crackArms[i] = Math.min(60, crackArms[i] + 2);
-          crackGrow[i] = 0.3;
-          armed[i] = 0;
-        }
-      } else if (v < 0.55) {
-        armed[i] = 1;
-      }
-      crackGrow[i] += ((crackArms[i] > 0 ? 1 : 0) - crackGrow[i]) * 0.18;
       const h = Math.max(1.5, v * VH * 0.94);
       const x = i * (bw + gap);
       const y = VH - h;
@@ -382,7 +443,6 @@
       }
     }
     vctx.globalAlpha = 1;
-    drawCracks();
   }
 
   /* pęknięcia na osobnym, wyższym canvasie — mogą wspinać się ponad UI */
@@ -392,8 +452,6 @@
     const CW = crackCv.clientWidth || VW;
     const CH = crackCv.clientHeight || 900;
     cctx.clearRect(0, 0, CW, CH);
-    const gap = 3;
-    const bw = (CW - gap * (BARS - 1)) / BARS;
     cctx.strokeStyle = 'rgba(226,240,255,0.85)';
     cctx.lineWidth = 1;
     cctx.lineCap = 'round';
@@ -406,7 +464,8 @@
       const pv = Math.min(1, peaks[i]);
       const h = Math.max(1.5, pv * VH * 0.94);
       // dół crackCv = dół viz, więc szczyt słupka ląduje na CH - h
-      const cx = i * (bw + gap) + bw / 2;
+      // pozycja x znormalizowana — pasuje do każdego stylu wizualizera
+      const cx = ((i + 0.5) / BARS) * CW;
       const cy = CH - h;
       for (let a = 0; a < arms; a++) {
         const seed = i * 131 + a * 57;
