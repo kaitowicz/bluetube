@@ -70,7 +70,17 @@
     <aside id="queuePanel" class="queue-panel hidden">
       <div class="queue-head">
         <h3 data-i18n="queue">Kolejka</h3>
-        <button id="clearQueue" class="btn btn-ghost btn-sm" data-i18n="clear">Wyczyść</button>
+        <div class="queue-actions">
+          <button id="queueSelect" class="icon-btn small" data-i18n-title="queueSelect" title="Zaznacz">☑</button>
+          <button id="clearQueue" class="btn btn-ghost btn-sm" data-i18n="clear">Wyczyść</button>
+        </div>
+      </div>
+      <div id="queueSelBar" class="queue-selbar hidden">
+        <span id="queueSelCount" class="qs-count"></span>
+        <button id="qsPlaylist" class="btn btn-ghost btn-sm" data-i18n="qsToPlaylist">Do playlisty</button>
+        <button id="qsDownload" class="btn btn-ghost btn-sm" data-i18n="qsMp3">Pobierz MP3</button>
+        <button id="qsRemove" class="btn btn-ghost btn-sm" data-i18n="remove">Usuń</button>
+        <button id="qsDone" class="btn btn-primary btn-sm" data-i18n="done">Gotowe</button>
       </div>
       <div id="queueList" class="queue-list"></div>
     </aside>
@@ -104,6 +114,7 @@
     </div>
 
     <div class="player-right">
+      <button id="miniBtn" class="icon-btn" data-i18n-title="miniPlayer" title="Mini player"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><rect x="11" y="11" width="8" height="7" rx="1.5" fill="currentColor" stroke="none" opacity=".9"/><path d="M13.2 12.6v3.8l3.2-1.9z" fill="#fff" stroke="none"/></svg></button>
       <button id="lyricsBtn" class="icon-btn" data-i18n-title="songLyrics" title="Tekst piosenki">¶</button>
       <button id="muteBtn" class="icon-btn" data-i18n-title="mute" title="Wycisz">🔊</button>
       <input id="volume" type="range" min="0" max="100" value="80" />

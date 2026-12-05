@@ -12,6 +12,7 @@ let lastPosSync = 0;
 const XF_MS = 1600;
 const queuePanel = $('#queuePanel');
 const queueList = $('#queueList');
+const miniBtn = $('#miniBtn');
 
 const state = {
   queue: [],
@@ -539,6 +540,28 @@ async function renderSettings() {
     const c = await ytmusic.discordGetConfig?.();
     if (c) dcfg = { ...dcfg, ...c };
   } catch (_) {}
+  // mody tła (motywy .json + animacje .js) — selecty budowane dynamicznie
+  let mods = [];
+  try { mods = (await ytmusic.mods?.list?.()) || []; } catch (_) {}
+  if (!Array.isArray(mods)) mods = [];
+  const BUILTIN_STYLE_KEYS = { aurora: 'bgStyleAurora', galaxy: 'bgStyleGalaxy', matrix: 'bgStyleMatrix', stars: 'bgStyleStars', wave: 'bgStyleWave', ember: 'bgStyleEmber', rain: 'bgStyleRain', beams: 'bgStyleBeams' };
+  const BUILTIN_THEME_KEYS = { ocean: 'themeOcean', nebula: 'themeNebula', sunset: 'themeSunset', mono: 'themeMono' };
+  const modLabel = (m) => {
+    const key = m.kind === 'anim' ? BUILTIN_STYLE_KEYS[m.id] : BUILTIN_THEME_KEYS[m.id];
+    return key ? t(key) : (m.name || m.id);
+  };
+  const animMods = mods.filter((m) => m.kind === 'anim');
+  const themeMods = mods.filter((m) => m.kind === 'theme');
+  const styleList = animMods.length ? animMods : Object.keys(BUILTIN_STYLE_KEYS).map((id) => ({ kind: 'anim', id, name: t(BUILTIN_STYLE_KEYS[id]) }));
+  const themeList = themeMods.length ? themeMods : Object.keys(BUILTIN_THEME_KEYS).map((id) => ({ kind: 'theme', id, name: t(BUILTIN_THEME_KEYS[id]) }));
+  // zapisany wybór zawsze widoczny, nawet gdy mod zniknął z dysku
+  const modOptions = (list, current) => {
+    const items = current && !list.some((o) => o.id === current) ? [...list, { id: current, name: current }] : list;
+    return items.map((o) => `<option value="${safe(o.id)}" ${o.id === current ? 'selected' : ''}>${safe(modLabel(o))}</option>`).join('');
+  };
+  const modRows = mods.length
+    ? mods.map((m) => `<div class="set-row set-mod-row"><span>${safe(modLabel(m))}</span><span class="set-val">${safe(t(m.kind === 'anim' ? 'modsAnimKind' : 'modsThemeKind'))}</span>${m.priority === 1 ? `<button class="btn btn-ghost btn-sm set-mod-del" data-path="${safe(m.path)}">${safe(t('modsRemove'))}</button>` : `<span class="set-note">${safe(t('modsBuiltin'))}</span>`}</div>`).join('')
+    : `<p class="set-desc">${safe(t('modsEmpty'))}</p>`;
   content.innerHTML = `
     <div class="hero"><div><h1>${safe(t('nav_settings'))}</h1></div></div>
     <div class="settings">
@@ -570,27 +593,22 @@ async function renderSettings() {
         <label class="set-check"><input type="checkbox" id="setBg" ${s.appearance.bg ? 'checked' : ''} /> ${safe(t('setAnimatedBg'))}</label>
         <div class="set-row" id="setBgStyleRow" style="display:${s.appearance.bg ? 'flex' : 'none'}"><label for="setBgStyle">${safe(t('setBgStyle'))}</label>
           <select id="setBgStyle" class="set-input">
-            <option value="aurora" ${s.appearance.bgStyle === 'aurora' ? 'selected' : ''}>${safe(t('bgStyleAurora'))}</option>
-            <option value="galaxy" ${s.appearance.bgStyle === 'galaxy' ? 'selected' : ''}>${safe(t('bgStyleGalaxy'))}</option>
-            <option value="matrix" ${s.appearance.bgStyle === 'matrix' ? 'selected' : ''}>${safe(t('bgStyleMatrix'))}</option>
-            <option value="stars" ${s.appearance.bgStyle === 'stars' ? 'selected' : ''}>${safe(t('bgStyleStars'))}</option>
-            <option value="wave" ${s.appearance.bgStyle === 'wave' ? 'selected' : ''}>${safe(t('bgStyleWave'))}</option>
-            <option value="ember" ${s.appearance.bgStyle === 'ember' ? 'selected' : ''}>${safe(t('bgStyleEmber'))}</option>
-            <option value="rain" ${s.appearance.bgStyle === 'rain' ? 'selected' : ''}>${safe(t('bgStyleRain'))}</option>
-            <option value="beams" ${s.appearance.bgStyle === 'beams' ? 'selected' : ''}>${safe(t('bgStyleBeams'))}</option>
+            ${modOptions(styleList, s.appearance.bgStyle)}
           </select>
         </div>
         <div class="set-row" id="setBgThemeRow" style="display:${s.appearance.bg ? 'flex' : 'none'}"><label for="setBgTheme">${safe(t('setBgTheme'))}</label>
           <select id="setBgTheme" class="set-input">
-            <option value="ocean" ${s.appearance.bgTheme === 'ocean' ? 'selected' : ''}>${safe(t('themeOcean'))}</option>
-            <option value="nebula" ${s.appearance.bgTheme === 'nebula' ? 'selected' : ''}>${safe(t('themeNebula'))}</option>
-            <option value="sunset" ${s.appearance.bgTheme === 'sunset' ? 'selected' : ''}>${safe(t('themeSunset'))}</option>
-            <option value="mono" ${s.appearance.bgTheme === 'mono' ? 'selected' : ''}>${safe(t('themeMono'))}</option>
+            ${modOptions(themeList, s.appearance.bgTheme)}
           </select>
         </div>
         <label class="set-check"><input type="checkbox" id="setViz" ${s.appearance.viz ? 'checked' : ''} /> ${safe(t('setVisualizer'))}</label>
         <label class="set-check" id="setCracksRow" style="display:${s.appearance.viz ? 'flex' : 'none'}"><input type="checkbox" id="setCracks" ${s.appearance.cracks ? 'checked' : ''} /> ${safe(t('setCracks'))}</label>
-        <p class="set-desc set-note">${safe(t('setReload'))}</p>
+        <div class="set-row set-actions" style="margin-top:14px">
+          <button id="setModsImport" class="btn btn-primary btn-sm">${safe(t('modsImport'))}</button>
+          <button id="setModsFolder" class="btn btn-ghost btn-sm">${safe(t('modsOpenFolder'))}</button>
+        </div>
+        <div class="set-mod-list">${modRows}</div>
+        <p class="set-desc set-note">${safe(t('setReload'))} ${safe(t('modsReload'))}</p>
       </section>
       <section class="set-card">
         <h3>${safe(t('setWidget'))}</h3>
@@ -602,6 +620,17 @@ async function renderSettings() {
         </div>
         <button id="setWidgetEdit" class="btn btn-ghost btn-sm" style="margin-top:12px">${safe(t('setWidgetEdit'))}</button>
         <p class="set-desc set-note">${safe(t('setWidgetHint'))}</p>
+      </section>
+      <section class="set-card">
+        <h3>${safe(t('setMini'))}</h3>
+        <p class="set-desc">${safe(t('setMiniSub'))}</p>
+        <label class="set-check"><input type="checkbox" id="setMiniOnTop" ${s.mini.alwaysOnTop ? 'checked' : ''} /> ${safe(t('setMiniOnTop'))}</label>
+        <div class="set-row"><label for="setMiniOpacity">${safe(t('setMiniOpacity'))}</label><span id="setMiniOpacityVal" class="set-val">${s.mini.opacity}%</span></div>
+        <input id="setMiniOpacity" class="set-range" type="range" min="35" max="100" value="${s.mini.opacity}" />
+        <div class="set-row"><label for="setMiniAccent">${safe(t('setMiniAccent'))}</label><input id="setMiniAccent" class="set-color" type="color" value="${safe(s.mini.accent)}" /></div>
+        <label class="set-check"><input type="checkbox" id="setMiniArt" ${s.mini.art ? 'checked' : ''} /> ${safe(t('setMiniArt'))}</label>
+        <label class="set-check"><input type="checkbox" id="setMiniProgress" ${s.mini.progress ? 'checked' : ''} /> ${safe(t('setMiniProgress'))}</label>
+        <p class="set-desc set-note">${safe(t('setMiniHint'))}</p>
       </section>
     </div>`;
 
@@ -656,6 +685,29 @@ async function renderSettings() {
   enhanceSelect($('#setBgStyle'));
   enhanceSelect($('#setBgTheme'));
 
+  // mody tła — import paczki .zip, otwarcie folderu, usuwanie zainstalowanych
+  $('#setModsImport').onclick = async () => {
+    try {
+      const r = await ytmusic.mods?.import?.();
+      if (!r || r.canceled) return;
+      if (r.ok) toast(`${t('modsImported')}: ${r.themes + r.anims}`);
+      else toast(r.errors?.[0] ? `${t('modsBadFile')}: ${r.errors[0]}` : t('modsNothingFound'));
+      renderSettings();
+    } catch (err) {
+      toast(err.message || t('error'));
+    }
+  };
+  $('#setModsFolder').onclick = () => { ytmusic.mods?.openFolder?.(); };
+  content.querySelectorAll('.set-mod-del').forEach((btn) => {
+    btn.onclick = async () => {
+      try {
+        const ok = await ytmusic.mods?.remove?.(btn.dataset.path);
+        if (ok) { toast(t('modsRemoved')); renderSettings(); }
+        else toast(t('error'));
+      } catch (err) { toast(err.message || t('error')); }
+    };
+  });
+
   // widget Now Playing (OBS Browser Source)
   const refreshWidgetUrl = async () => {
     try {
@@ -684,6 +736,18 @@ async function renderSettings() {
     if (on) syncNowPlaying();
   };
   $('#setWidgetEdit').onclick = openWidgetEditor;
+
+  // mini player — zmiany działają od razu (syncMini wysyła opcje do okienka)
+  $('#setMiniOnTop').onchange = (e) => { window.saveSettings({ mini: { alwaysOnTop: e.target.checked } }); syncMini(); };
+  $('#setMiniOpacity').oninput = (e) => {
+    const v = Number(e.target.value);
+    $('#setMiniOpacityVal').textContent = `${v}%`;
+    window.saveSettings({ mini: { opacity: v } });
+    syncMini();
+  };
+  $('#setMiniAccent').oninput = (e) => { window.saveSettings({ mini: { accent: e.target.value } }); syncMini(); };
+  $('#setMiniArt').onchange = (e) => { window.saveSettings({ mini: { art: e.target.checked } }); syncMini(); };
+  $('#setMiniProgress').onchange = (e) => { window.saveSettings({ mini: { progress: e.target.checked } }); syncMini(); };
 }
 
 function renderSearchPrompt() {
@@ -963,6 +1027,7 @@ function updatePlayIcon() {
   updateMediaSession();
   syncDiscord();
   syncNowPlaying();
+  syncMini();
 }
 
 /* Discord Rich Presence */
@@ -1069,9 +1134,9 @@ function wireAudioEvents(el) {
   el.addEventListener('ended', (e) => { if (e.target === audio && pendingLoads === 0) next(true); });
   el.addEventListener('loadedmetadata', (e) => {
     $('#duration').textContent = fmt(e.target.duration);
-    if (e.target === audio) { syncDiscord(); syncNowPlaying(); }
+    if (e.target === audio) { syncDiscord(); syncNowPlaying(); syncMini(); }
   });
-  el.addEventListener('seeked', () => { if (el === audio) { syncDiscord(); syncNowPlaying(); } });
+  el.addEventListener('seeked', () => { if (el === audio) { syncDiscord(); syncNowPlaying(); syncMini(); } });
   el.addEventListener('waiting', () => document.querySelector('.player').classList.add('loading'));
   el.addEventListener('playing', () => document.querySelector('.player').classList.remove('loading'));
   el.addEventListener('error', (e) => {
@@ -1084,6 +1149,7 @@ wireAudioEvents(audioA);
 wireAudioEvents(audioB);
 
 let lastUiTick = 0;
+let lastMiniSync = 0;
 (function progressLoop(now) {
   if (audio.duration) {
     $('#progressFill').style.width = `${(audio.currentTime / audio.duration) * 100}%`;
@@ -1093,6 +1159,7 @@ let lastUiTick = 0;
     $('#currentTime').textContent = fmt(audio.currentTime);
     highlightLyric();
   }
+  if (now - lastMiniSync > 500) { lastMiniSync = now; syncMini(); }
   if (hasMediaSession && isFinite(audio.duration) && audio.duration > 0 && now - lastPosSync > 1000) {
     lastPosSync = now;
     try {
@@ -1139,6 +1206,52 @@ $('#muteBtn').onclick = () => {
   syncVolumeUI();
 };
 audioA.volume = volLevel;
+
+/* ---------- Mini player ---------- */
+function miniOpts() {
+  const m = window.getSettings?.().mini || {};
+  return {
+    alwaysOnTop: m.alwaysOnTop !== false,
+    opacity: Number.isFinite(m.opacity) ? m.opacity : 100,
+    accent: m.accent || '#38bdf8',
+    art: m.art !== false,
+    progress: m.progress !== false,
+  };
+}
+
+function syncMini() {
+  if (!window.ytmusic?.mini) return;
+  const cur = state.current;
+  const opts = miniOpts();
+  if (!cur) { ytmusic.mini.update({ clear: true, opts }); return; }
+  ytmusic.mini.update({
+    opts,
+    title: cur.title || '',
+    artist: artistOf(cur),
+    art: thumb(cur),
+    playing: !audio.paused,
+    position: isFinite(audio.currentTime) ? audio.currentTime : 0,
+    duration: isFinite(audio.duration) ? audio.duration : 0,
+  });
+}
+
+if (miniBtn) {
+  miniBtn.onclick = () => ytmusic.mini?.toggle();
+  syncMini(); // wyślij zapisane opcje mini playera od razu po starcie
+  ytmusic.mini?.isOpen?.().then((open) => miniBtn.classList.toggle('active', !!open)).catch(() => {});
+  ytmusic.mini?.onOpenState?.((open) => miniBtn.classList.toggle('active', !!open));
+  ytmusic.mini?.onCommand?.((cmd) => {
+    if (cmd === 'playpause') { if (audio.paused) audio.play(); else audio.pause(); }
+    else if (cmd === 'next') btNext();
+    else if (cmd === 'prev') btPrev();
+    else if (cmd.startsWith('seek:')) {
+      const ratio = Number(cmd.slice(5));
+      if (isFinite(ratio) && audio.duration) {
+        audio.currentTime = Math.min(audio.duration, Math.max(0, ratio) * audio.duration);
+      }
+    }
+  });
+}
 
 /* ---------- Media Session — Bluetooth / klawisze multimedialne ---------- */
 
@@ -1207,13 +1320,54 @@ $('#progressBar').addEventListener('click', seek);
 let dragIndex = -1;
 let justDragged = false;
 
+/* multiselect — zaznaczone elementy to referencje obiektów z state.queue,
+   więc przeżywają reorder/usunięcia i kolejne renderQueue() */
+const qSel = new Set();
+let qSelMode = false;
+
+const selectedQueueItems = () => state.queue.filter((t) => qSel.has(t) && t.videoId);
+// UI zaznaczania pokazujemy gdy tryb ☑ jest włączony ALBO coś jest zaznaczone (np. po Ctrl+klik)
+const qSelActive = () => qSelMode || qSel.size > 0;
+
+function updateQSelBar() {
+  $('#queueSelCount').textContent = t('qsCount', { n: qSel.size });
+  const has = qSel.size > 0;
+  $('#qsPlaylist').disabled = !has;
+  $('#qsDownload').disabled = !has;
+  $('#qsRemove').disabled = !has;
+}
+
+function syncQSelUI() {
+  const active = qSelActive();
+  $('#queueSelect').classList.toggle('active', active);
+  $('#queueSelect').title = t(qSelMode ? 'done' : 'queueSelect');
+  $('#queueSelBar').classList.toggle('hidden', !active);
+  updateQSelBar();
+}
+
+function setQSelMode(on) {
+  qSelMode = !!on;
+  if (!qSelMode) qSel.clear();
+  syncQSelUI();
+  renderQueue();
+}
+
+function toggleQSel(item) {
+  if (qSel.has(item)) qSel.delete(item); else qSel.add(item);
+  if (!qSelMode) qSelMode = true; // ctrl+klik włącza tryb, żeby było widać checkboxy
+  syncQSelUI();
+  renderQueue();
+}
+
 function renderQueue() {
   if (!state.queue.length) {
     queueList.innerHTML = `<div class="empty" style="padding:30px">${safe(t('queueEmpty'))}</div>`;
     return;
   }
+  const selUi = qSelActive();
   queueList.innerHTML = state.queue.map((item, i) => `
-    <div class="queue-item ${i === state.index ? 'current' : ''}" data-i="${i}">
+    <div class="queue-item ${i === state.index ? 'current' : ''} ${selUi ? 'sel-mode' : ''} ${qSel.has(item) ? 'selected' : ''}" data-i="${i}">
+      ${selUi ? '<span class="q-check">✓</span>' : ''}
       <span class="thumb"><img src="${safe(thumb(item))}" alt="" /></span>
       <div class="q-main">
         <div class="q-title">${safe(item.title)}</div>
@@ -1225,8 +1379,9 @@ function renderQueue() {
   const clearDropMarks = () => queueList.querySelectorAll('.drop-before,.drop-after')
     .forEach((x) => x.classList.remove('drop-before', 'drop-after'));
   queueList.querySelectorAll('.queue-item').forEach((el) => {
-    el.draggable = true;
+    el.draggable = !selUi;
     el.ondragstart = (e) => {
+      if (selUi) { e.preventDefault(); return; }
       dragIndex = Number(el.dataset.i);
       el.classList.add('dragging');
       e.dataTransfer.effectAllowed = 'move';
@@ -1269,8 +1424,13 @@ function renderQueue() {
     el.onclick = (e) => {
       if (justDragged) return;
       if (e.target.classList.contains('q-remove')) return;
+      const idx = Number(el.dataset.i);
+      if (selUi || e.ctrlKey || e.metaKey) {
+        toggleQSel(state.queue[idx]);
+        return;
+      }
       flashEl(el);
-      playIndex(Number(el.dataset.i));
+      playIndex(idx);
     };
   });
   queueList.querySelectorAll('.q-remove').forEach((el) => {
@@ -1287,7 +1447,36 @@ function renderQueue() {
 }
 
 $('#queueToggle').onclick = () => queuePanel.classList.toggle('hidden');
-$('#clearQueue').onclick = () => { state.queue = []; state.index = -1; state.current = null; renderQueue(); updateMediaSession(); syncDiscord(); syncNowPlaying(); };
+$('#queueSelect').onclick = () => setQSelMode(!qSelMode);
+$('#qsDone').onclick = () => setQSelMode(false);
+$('#qsPlaylist').onclick = () => {
+  const items = selectedQueueItems();
+  if (items.length) openPlaylistPicker(items);
+};
+$('#qsDownload').onclick = async () => {
+  const items = selectedQueueItems();
+  if (!items.length || items.length !== qSel.size) toast(t('qsNoVideo'));
+  for (let i = 0; i < items.length; i++) {
+    toast(`${t('downloading')} ${i + 1}/${items.length}`);
+    await downloadTrack(items[i], false);
+  }
+};
+$('#qsRemove').onclick = () => {
+  const curItem = state.queue[state.index];
+  state.queue = state.queue.filter((t) => !qSel.has(t));
+  qSel.clear();
+  state.index = state.queue.indexOf(curItem);
+  renderQueue();
+  markPlayingRows();
+  updateQSelBar();
+};
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && qSelActive()) setQSelMode(false);
+});
+$('#clearQueue').onclick = () => {
+  if (qSelMode) setQSelMode(false);
+  state.queue = []; state.index = -1; state.current = null; renderQueue(); updateMediaSession(); syncDiscord(); syncNowPlaying();
+};
 
 /* like button — real rating via YouTube Music */
 function updateLikeBtn() {
@@ -1335,6 +1524,7 @@ function openTrackMenu(item, x, y, anchor) {
 
   ctxMenu.append(
     mk('↗', 'share', () => shareTrack(item)),
+    mk('◉', 'playRadio', () => playRadio(item)),
     mk('≡', 'addToPlaylist', () => openPlaylistPicker(item)),
     mk('⤓', 'download', () => downloadTrack(item, false)),
     mk('⇩', 'exportMp3', () => downloadTrack(item, true)),
@@ -1373,6 +1563,19 @@ async function shareTrack(item) {
   }
 }
 
+/* Radio — kolejka generowana przez YouTube Music na bazie utworu */
+async function playRadio(item) {
+  if (!item?.videoId) return;
+  try {
+    const r = await ytmusic.radio(item.videoId);
+    const tracks = (r?.tracks || []).filter((t) => t.videoId && t.videoId !== item.videoId);
+    if (!tracks.length) throw new Error(t('noData'));
+    playQueue([item, ...tracks], 0);
+  } catch (err) {
+    toast(err.message || t('error'));
+  }
+}
+
 async function downloadTrack(item, exportMode) {
   try {
     toast(`${t('downloading')} ${item.title || ''}`.trim());
@@ -1396,15 +1599,18 @@ ytmusic.onDlProgress?.(({ pct }) => {
 
 const playlistModal = $('#playlistModal');
 const playlistList = $('#playlistList');
-let playlistTarget = null;
+let playlistVideoIds = [];
 
 const closePlaylistModal = () => playlistModal.classList.add('hidden');
 $('#playlistCancel').onclick = closePlaylistModal;
 $('#playlistModal .modal-backdrop').onclick = closePlaylistModal;
 
+// item = pojedynczy utwór albo tablica utworów (multiselect z kolejki)
 async function openPlaylistPicker(item) {
   if (!state.loggedIn) { toast(t('loginToLike')); return; }
-  playlistTarget = item;
+  const arr = Array.isArray(item) ? item : [item];
+  playlistVideoIds = arr.map((i) => i?.videoId).filter(Boolean);
+  if (!playlistVideoIds.length) return;
   $('#newPlaylistName').value = '';
   playlistList.innerHTML = `<div class="empty" style="padding:20px">${safe(t('loading'))}</div>`;
   playlistModal.classList.remove('hidden');
@@ -1417,7 +1623,7 @@ async function openPlaylistPicker(item) {
       b.onclick = async () => {
         b.disabled = true;
         try {
-          await ytmusic.addToPlaylist(b.dataset.id, [playlistTarget.videoId]);
+          await ytmusic.addToPlaylist(b.dataset.id, playlistVideoIds);
           toast(t('addedToPlaylist'));
           closePlaylistModal();
         } catch (err) {
@@ -1433,10 +1639,10 @@ async function openPlaylistPicker(item) {
 
 $('#newPlaylistBtn').onclick = async () => {
   const name = $('#newPlaylistName').value.trim();
-  if (!name || !playlistTarget) return;
+  if (!name || !playlistVideoIds.length) return;
   try {
     const id = await ytmusic.createPlaylist(name);
-    if (id) await ytmusic.addToPlaylist(id, [playlistTarget.videoId]);
+    if (id) await ytmusic.addToPlaylist(id, playlistVideoIds);
     toast(t('addedToPlaylist'));
     closePlaylistModal();
   } catch (err) {
@@ -1781,6 +1987,11 @@ applyAutoScale();
 
 /* init */
 (async () => {
+  // nowy/usunięty mod -> przeładuj rejestry fx.js na żywo, bez reloadu okna
+  ytmusic.mods?.onChanged?.(() => {
+    window.__fxReloadMods?.();
+    if (activeView === 'settings') renderSettings();
+  });
   const accountBox = $('#accountBox');
   accountBox?.classList.add('loading');
   $('#accountStatus').textContent = t('loadingAccount');

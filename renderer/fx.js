@@ -12,6 +12,109 @@
   let BG_STYLE = fxCfg.appearance?.bgStyle || 'aurora';
   let BG_THEME = fxCfg.appearance?.bgTheme || 'ocean';
   let bgPoll = -1;
+
+  const VIZ_ON = fxCfg.appearance?.viz !== false;
+  const CRACKS_ON = fxCfg.appearance?.cracks === true;
+  const DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+  /* ================= ambient background — silnik modów =================
+   * Motywy (palety) i animacje tła to pliki modów:
+   *   mods/themes/<id>.json — { id, name, blobs, dust, stars, viz }
+   *   mods/anims/<id>.js   — drawMod_<id>(t, ctx, env) [+ resetMod_<id>(env)]
+   * env = { W, H, DPR, mouse:{x,y}, theme:()=>paleta }
+   * Wbudowane mods/ (przy main.js) i zainstalowane userData/mods —
+   * lista i zawartość przychodzą przez IPC (window.ytmusic.mods). */
+
+  const bctx = bg.getContext('2d');
+  let W = 0;
+  let H = 0;
+  const mouse = { x: 0.5, y: 0.5 };
+
+  // awaryjna paleta, gdyby mody się nie wczytały (kopia ocean)
+  const FALLBACK_THEME = {
+    blobs: [
+      ['47,143,255', 0.46, 0.10, 0.3],
+      ['56,189,248', 0.40, 0.07, 2.4],
+      ['99,102,241', 0.44, 0.055, 4.1],
+      ['14,165,233', 0.32, 0.13, 1.2],
+      ['37,99,235', 0.38, 0.085, 5.6],
+    ],
+    dust: ['56,189,248', '47,143,255'],
+    stars: ['200,225,255', '190,160,255'],
+    viz: ['56,189,248', '96,165,250', '167,139,250'],
+  };
+  const THEMES = { ocean: FALLBACK_THEME };
+  const animDraws = {};
+  const animResets = {};
+  const animNames = {};
+
+  const normalizeTheme = (j) => ({
+    blobs: Array.isArray(j.blobs) ? j.blobs : [],
+    dust: Array.isArray(j.dust) ? j.dust : [],
+    stars: Array.isArray(j.stars) ? j.stars : [],
+    viz: Array.isArray(j.viz) ? j.viz : [],
+  });
+
+  async function loadMods() {
+    // reset rejestrów — loadMods może być wołany ponownie po imporcie/usunięciu modów
+    for (const k of Object.keys(THEMES)) delete THEMES[k];
+    THEMES.ocean = FALLBACK_THEME;
+    for (const k of Object.keys(animDraws)) delete animDraws[k];
+    for (const k of Object.keys(animResets)) delete animResets[k];
+    for (const k of Object.keys(animNames)) delete animNames[k];
+    let list = [];
+    try { list = (await window.ytmusic?.mods?.list?.()) || []; } catch (_) {}
+    await Promise.all(list.map(async (m) => {
+      let src = null;
+      try { src = await window.ytmusic.mods.read(m.path); } catch (_) {}
+      if (src == null) return;
+      if (m.kind === 'theme') {
+        try {
+          const j = JSON.parse(src);
+          THEMES[m.id] = normalizeTheme(j);
+        } catch (_) {}
+      } else if (m.kind === 'anim') {
+        try {
+          // eval w scope globalnym — plik definiuje drawMod_<id>/resetMod_<id>
+          (0, eval)(src);
+          const fn = globalThis[`drawMod_${m.id}`];
+          if (typeof fn === 'function') {
+            animDraws[m.id] = fn;
+            animNames[m.id] = m.name || m.id;
+            const rs = globalThis[`resetMod_${m.id}`];
+            if (typeof rs === 'function') animResets[m.id] = rs;
+          }
+        } catch (_) {}
+      }
+    }));
+    window.__modsDebug = {
+      themes: Object.keys(THEMES),
+      anims: Object.keys(animDraws),
+      total: list.length,
+    };
+  }
+  // hot-reload modów bez przeładowywania okna (import/usunięcie w Ustawieniach)
+  window.__fxReloadMods = async () => {
+    await loadMods();
+    resetAllAnims();
+  };
+
+  const theme = () => THEMES[BG_THEME] || THEMES.ocean || FALLBACK_THEME;
+
+  const env = {
+    get W() { return W; },
+    get H() { return H; },
+    DPR,
+    mouse,
+    theme,
+  };
+
+  function resetAllAnims() {
+    for (const id of Object.keys(animResets)) {
+      try { animResets[id](env); } catch (_) {}
+    }
+  }
+
   function pollBg(t) {
     if (t - bgPoll < 0.5) return;
     bgPoll = t;
@@ -21,80 +124,10 @@
     BG_STYLE = a.bgStyle || 'aurora';
     if (a.bgTheme && a.bgTheme !== BG_THEME) {
       BG_THEME = a.bgTheme;
-      // paleta zmienia się na żywo — przesiadkuj ziarna elementów zależnych od kolorów
-      try { initBlobs(); seedParticles(); seedStars(); } catch (_) {}
+      // paleta zmienia się na żywo — reset cząstek zależnych od kolorów
+      resetAllAnims();
     }
   }
-  const VIZ_ON = fxCfg.appearance?.viz !== false;
-  const CRACKS_ON = fxCfg.appearance?.cracks === true;
-  const DPR = Math.min(window.devicePixelRatio || 1, 2);
-
-  /* ================= ambient background ================= */
-
-  const bctx = bg.getContext('2d');
-  let W = 0;
-  let H = 0;
-  const mouse = { x: 0.5, y: 0.5 };
-  const blobs = [];
-  const parts = [];
-  const gStars = [];   // galaktyka — gwiazdy w polarach (r, kąt, rozmiar, migotanie)
-  const mDrops = [];   // matrix — deszcz znaków
-  const sStars = [];   // pole gwiazd — migoczące punkty z dryfem
-  const eEmbers = [];  // żar — unoszące się iskry
-  const rDrops = [];   // deszcz — pionowe smugi światła
-
-  /* motywy kolorystyczne — każdy definiuje paletę blobów, pyłku, gwiazd i wizualizera */
-  const THEME_DEFS = {
-    ocean: {
-      blobs: [
-        ['47,143,255', 0.46, 0.10, 0.3],
-        ['56,189,248', 0.40, 0.07, 2.4],
-        ['99,102,241', 0.44, 0.055, 4.1],
-        ['14,165,233', 0.32, 0.13, 1.2],
-        ['37,99,235', 0.38, 0.085, 5.6],
-      ],
-      dust: ['56,189,248', '47,143,255'],
-      stars: ['200,225,255', '190,160,255'],
-      viz: ['56,189,248', '96,165,250', '167,139,250'],
-    },
-    nebula: { // niebieski + fioletowy + czerwony
-      blobs: [
-        ['59,130,246', 0.46, 0.10, 0.3],
-        ['168,85,247', 0.44, 0.075, 2.4],
-        ['239,68,68', 0.40, 0.065, 4.1],
-        ['34,211,238', 0.34, 0.12, 1.2],
-        ['244,114,182', 0.36, 0.09, 5.6],
-      ],
-      dust: ['96,165,250', '192,132,252', '248,113,113'],
-      stars: ['147,197,253', '216,180,254', '252,165,165'],
-      viz: ['59,130,246', '168,85,247', '239,68,68'],
-    },
-    sunset: {
-      blobs: [
-        ['251,146,60', 0.46, 0.10, 0.3],
-        ['244,114,182', 0.44, 0.075, 2.4],
-        ['167,139,250', 0.42, 0.065, 4.1],
-        ['239,68,68', 0.36, 0.12, 1.2],
-        ['250,204,21', 0.34, 0.09, 5.6],
-      ],
-      dust: ['251,146,60', '244,114,182', '250,204,21'],
-      stars: ['254,215,170', '251,207,232', '221,214,254'],
-      viz: ['251,146,60', '244,114,182', '167,139,250'],
-    },
-    mono: {
-      blobs: [
-        ['226,232,240', 0.44, 0.10, 0.3],
-        ['148,163,184', 0.40, 0.075, 2.4],
-        ['100,116,139', 0.42, 0.065, 4.1],
-        ['203,213,225', 0.34, 0.12, 1.2],
-        ['71,85,105', 0.36, 0.09, 5.6],
-      ],
-      dust: ['226,232,240', '148,163,184', '203,213,225'],
-      stars: ['241,245,249', '203,213,225'],
-      viz: ['226,232,240', '148,163,184', '100,116,139'],
-    },
-  };
-  const theme = () => THEME_DEFS[BG_THEME] || THEME_DEFS.ocean;
 
   function resizeBg() {
     W = window.innerWidth;
@@ -108,131 +141,7 @@
     bg.width = Math.round(W * DPR);
     bg.height = Math.round(H * DPR);
     bctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    seedParticles();
-    seedGalaxy();
-    seedMatrix();
-    seedStars();
-    seedEmbers();
-    seedRain();
-  }
-
-  function seedParticles() {
-    parts.length = 0;
-    const n = Math.min(120, Math.max(40, Math.floor((W * H) / 14000)));
-    for (let i = 0; i < n; i++) {
-      parts.push({
-        x: Math.random() * W,
-        y: Math.random() * H,
-        r: Math.random() * 1.6 + 0.4,
-        vy: -(Math.random() * 0.22 + 0.05),
-        vx: (Math.random() - 0.5) * 0.14,
-        a: Math.random() * 0.4 + 0.08,
-        c: theme().dust[Math.floor(Math.random() * theme().dust.length)],
-        ph: Math.random() * Math.PI * 2,
-      });
-    }
-  }
-
-  function seedGalaxy() {
-    gStars.length = 0;
-    const n = Math.min(2000, Math.max(600, Math.floor((W * H) / 900)));
-    const arms = 3;
-    for (let i = 0; i < n; i++) {
-      const arm = i % arms;
-      // gęstsze jądro — r rośnie nieliniowo od środka
-      const r = Math.pow(Math.random(), 0.55);
-      const ang = r * Math.PI * 2.6 + (arm * Math.PI * 2) / arms
-        + (Math.random() - 0.5) * (0.55 - r * 0.4);
-      gStars.push({
-        r, ang,
-        spread: (1 - r) * 0.3 + 0.04,
-        size: 0.5 + Math.random() * (1.4 - r),
-        tw: Math.random() * Math.PI * 2,
-        tws: Math.random() * 2 + 0.6,
-        arm,
-      });
-    }
-  }
-
-  const M_GLYPHS = '0123456789ABCDEF<>/\\|=+*';
-  function seedMatrix() {
-    mDrops.length = 0;
-    const step = 20;
-    const cols = Math.ceil(W / step) + 1;
-    for (let i = 0; i < cols; i++) {
-      mDrops.push({
-        x: i * step + step / 2,
-        y: Math.random() * -H,
-        v: 60 + Math.random() * 160,      // px/s
-        len: 8 + Math.floor(Math.random() * 18),
-        ch: Math.floor(Math.random() * M_GLYPHS.length),
-        chT: 0,
-        bright: Math.random() < 0.25,
-      });
-    }
-  }
-
-  function seedStars() {
-    sStars.length = 0;
-    const n = Math.min(500, Math.max(150, Math.floor((W * H) / 3200)));
-    for (let i = 0; i < n; i++) {
-      sStars.push({
-        x: Math.random() * W,
-        y: Math.random() * H,
-        r: Math.random() * 1.5 + 0.4,
-        vy: -(Math.random() * 0.12 + 0.02),
-        vx: (Math.random() - 0.5) * 0.05,
-        a: Math.random() * 0.7 + 0.2,
-        tw: Math.random() * Math.PI * 2,
-        tws: Math.random() * 1.5 + 0.4,
-        c: theme().stars[Math.floor(Math.random() * theme().stars.length)],
-      });
-    }
-  }
-
-  function seedEmbers() {
-    eEmbers.length = 0;
-    const n = Math.min(160, Math.max(50, Math.floor((W * H) / 16000)));
-    const cols = theme().dust;
-    for (let i = 0; i < n; i++) {
-      eEmbers.push({
-        x: Math.random() * W,
-        y: Math.random() * (H + 60),
-        v: 24 + Math.random() * 70,          // px/s wznoszenia
-        drift: (Math.random() - 0.5) * 18,
-        r: Math.random() * 1.8 + 0.6,
-        ph: Math.random() * Math.PI * 2,
-        c: cols[Math.floor(Math.random() * cols.length)],
-      });
-    }
-  }
-
-  function seedRain() {
-    rDrops.length = 0;
-    const step = Math.max(70, Math.floor(W / 16));
-    const cols = Math.ceil(W / step) + 1;
-    for (let i = 0; i < cols; i++) {
-      rDrops.push({
-        x: i * step + Math.random() * step * 0.5,
-        y: Math.random() * -(H + 300),
-        v: 500 + Math.random() * 500,        // px/s
-        len: 30 + Math.random() * 90,
-        ph: Math.random() * Math.PI * 2,
-      });
-    }
-  }
-
-  function initBlobs() {
-    blobs.length = 0;
-    for (const [c, amp, sp, ph] of theme().blobs) {
-      blobs.push({
-        c, amp, sp, ph,
-        ax: amp * (0.8 + Math.random() * 0.5),
-        ay: amp * (0.7 + Math.random() * 0.5),
-        px: (Math.random() - 0.5) * 0.3,
-        py: (Math.random() - 0.5) * 0.3,
-      });
-    }
+    resetAllAnims();
   }
 
   window.addEventListener('resize', () => { resizeBg(); resizeViz(); });
@@ -246,258 +155,10 @@
     pollBg(t);
     if (!BG_ON) { bctx.clearRect(0, 0, W, H); return; }
     bctx.clearRect(0, 0, W, H);
-    if (BG_STYLE === 'galaxy') drawGalaxy(t);
-    else if (BG_STYLE === 'matrix') drawMatrix(t);
-    else if (BG_STYLE === 'stars') drawStars(t);
-    else if (BG_STYLE === 'wave') drawWave(t);
-    else if (BG_STYLE === 'ember') drawEmber(t);
-    else if (BG_STYLE === 'rain') drawRain(t);
-    else if (BG_STYLE === 'beams') drawBeams(t);
-    else drawAurora(t);
-  }
-
-  /* aurora — dryfujące plamy światła + unoszące się pyłki */
-  function drawAurora(t) {
-    bctx.globalCompositeOperation = 'lighter';
-
-    const mx = (mouse.x - 0.5) * 40;
-    const my = (mouse.y - 0.5) * 40;
-    const R = Math.max(W, H);
-
-    for (const b of blobs) {
-      const x = (0.5 + b.px + Math.sin(t * b.sp + b.ph) * b.ax) * W + mx * 0.15;
-      const y = (0.45 + b.py + Math.cos(t * b.sp * 0.8 + b.ph * 1.7) * b.ay) * H + my * 0.15;
-      const r = b.amp * R;
-      const g = bctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, `rgba(${b.c},0.17)`);
-      g.addColorStop(0.6, `rgba(${b.c},0.07)`);
-      g.addColorStop(1, `rgba(${b.c},0)`);
-      bctx.fillStyle = g;
-      bctx.fillRect(x - r, y - r, r * 2, r * 2);
+    const fn = animDraws[BG_STYLE] || animDraws.aurora;
+    if (fn) {
+      try { fn(t, bctx, env); } catch (_) {}
     }
-
-    for (const p of parts) {
-      p.x += p.vx;
-      p.y += p.vy;
-      if (p.y < -4) { p.y = H + 4; p.x = Math.random() * W; }
-      if (p.x < -4) p.x = W + 4;
-      else if (p.x > W + 4) p.x = -4;
-      const tw = 0.55 + 0.45 * Math.sin(t * 1.8 + p.ph);
-      bctx.globalAlpha = p.a * tw;
-      bctx.fillStyle = `rgb(${p.c})`;
-      bctx.beginPath();
-      bctx.arc(p.x, p.y, p.r, 0, 6.2832);
-      bctx.fill();
-    }
-
-    bctx.globalAlpha = 1;
-    bctx.globalCompositeOperation = 'source-over';
-  }
-
-  /* galaktyka — wirujący spiralny dysk gwiazd, jaśniejsze jądro */
-  function drawGalaxy(t) {
-    bctx.globalCompositeOperation = 'lighter';
-    const cx = W * 0.5, cy = H * 0.46;
-    const R = Math.min(W, H) * 0.62;
-
-    // jądro — ciepłe, gęste światło w centrum
-    const coreR = R * 0.28;
-    const cg = bctx.createRadialGradient(cx, cy, 0, cx, cy, coreR);
-    cg.addColorStop(0, 'rgba(255,240,214,0.30)');
-    cg.addColorStop(0.4, 'rgba(255,190,140,0.12)');
-    cg.addColorStop(1, 'rgba(255,160,120,0)');
-    bctx.fillStyle = cg;
-    bctx.fillRect(cx - coreR, cy - coreR, coreR * 2, coreR * 2);
-
-    for (const st of gStars) {
-      // wewnętrzne gwiazdy krążą szybciej — differential rotation
-      const a = st.ang + t * 0.055 * (1.5 - st.r);
-      const dist = st.r * R * (1 + st.spread * 0.6);
-      const x = cx + Math.cos(a) * dist;
-      const y = cy + Math.sin(a) * dist * 0.42; // spłaszczony dysk
-      const tw = 0.6 + 0.4 * Math.sin(t * st.tws + st.tw);
-      const alpha = (0.85 - st.r * 0.45) * tw;
-      bctx.globalAlpha = alpha;
-      bctx.fillStyle = st.r < 0.12 ? 'rgb(255,238,205)'
-        : st.r < 0.45 ? 'rgb(175,210,255)' : 'rgb(190,150,255)';
-      const sz = st.size * (st.r < 0.12 ? 1.6 : 1);
-      bctx.fillRect(x - sz / 2, y - sz / 2, sz, sz);
-    }
-    bctx.globalAlpha = 1;
-    bctx.globalCompositeOperation = 'source-over';
-  }
-
-  /* matrix — deszcz znaków spadający pionowymi strumieniami */
-  function drawMatrix(t) {
-    bctx.font = '13px Consolas, monospace';
-    bctx.textAlign = 'center';
-    const rowH = 15;
-    const span = H + 220;
-    for (const d of mDrops) {
-      const head = (d.y + t * d.v) % span - 110;
-      for (let k = d.len; k >= 0; k--) {
-        const y = head - k * rowH;
-        if (y < -rowH || y > H + rowH) continue;
-        const gi = (d.ch + Math.floor(t * 7) + k * 3 + d.x) % M_GLYPHS.length;
-        if (k === 0) {
-          bctx.fillStyle = 'rgba(235,255,255,0.95)';
-        } else {
-          const fade = 1 - k / d.len;
-          bctx.fillStyle = `rgba(56,189,248,${(0.55 * fade * fade).toFixed(3)})`;
-        }
-        bctx.fillText(M_GLYPHS[gi], d.x, y);
-      }
-    }
-    bctx.textAlign = 'left';
-  }
-
-  /* gwiazdy — migoczące pole punktów z powolnym dryfem */
-  function drawStars(t) {
-    bctx.globalCompositeOperation = 'lighter';
-    for (const p of sStars) {
-      p.x += p.vx;
-      p.y += p.vy;
-      if (p.y < -4) { p.y = H + 4; p.x = Math.random() * W; }
-      if (p.x < -4) p.x = W + 4;
-      else if (p.x > W + 4) p.x = -4;
-      const tw = 0.5 + 0.5 * Math.sin(t * p.tws + p.tw);
-      bctx.globalAlpha = p.a * tw;
-      bctx.fillStyle = `rgb(${p.c})`;
-      bctx.beginPath();
-      bctx.arc(p.x, p.y, p.r, 0, 6.2832);
-      bctx.fill();
-    }
-    bctx.globalAlpha = 1;
-    bctx.globalCompositeOperation = 'source-over';
-  }
-
-  /* fala — warstwy sinusoidalnych fal wypełniających ekran */
-  function drawWave(t) {
-    bctx.globalCompositeOperation = 'lighter';
-    const cols = theme().dust;
-    const layers = 5;
-    for (let l = 0; l < layers; l++) {
-      const c = cols[l % cols.length];
-      const baseY = H * (0.35 + l * 0.14);
-      const amp = H * (0.05 + 0.02 * l);
-      const k = 0.006 + l * 0.0016;
-      const sp = 0.35 + l * 0.12;
-      const ph = l * 1.7;
-      bctx.beginPath();
-      bctx.moveTo(-10, H + 10);
-      for (let x = -10; x <= W + 10; x += 22) {
-        const y = baseY
-          + Math.sin(x * k + t * sp + ph) * amp
-          + Math.sin(x * k * 2.3 - t * sp * 0.7 + ph * 2) * amp * 0.35;
-        bctx.lineTo(x, y);
-      }
-      bctx.lineTo(W + 10, H + 10);
-      bctx.closePath();
-      const g = bctx.createLinearGradient(0, baseY - amp * 1.6, 0, H);
-      g.addColorStop(0, `rgba(${c},0)`);
-      g.addColorStop(0.45, `rgba(${c},${0.14 - l * 0.015})`);
-      g.addColorStop(1, `rgba(${c},${0.05 - l * 0.006})`);
-      bctx.fillStyle = g;
-      bctx.fill();
-    }
-    bctx.globalCompositeOperation = 'source-over';
-  }
-
-  /* żar — iskry unoszące się z syneidalnym dryfem, poświatą i smugą ruchu */
-  function drawEmber(t) {
-    bctx.globalCompositeOperation = 'lighter';
-    const span = H + 80;
-    for (const e of eEmbers) {
-      const y = H + 40 - ((e.y + t * e.v) % span);
-      if (y < -30 || y > H + 50) continue;
-      // suchy dryf — sinus zamiast dryfu liniowego (wcześniej cząstki uciekały w bok)
-      const x = e.x + Math.sin(t * 0.9 + e.ph) * 22 + Math.sin(t * 0.31 + e.ph * 2.3) * 10;
-      const tw = 0.5 + 0.5 * Math.sin(t * 2.6 + e.ph * 3);
-      const alpha = (0.3 + 0.7 * tw) * 0.85;
-      const r = e.r * (0.8 + 0.6 * tw);
-
-      // smuga ruchu za iskierką
-      bctx.strokeStyle = `rgba(${e.c},${(alpha * 0.35).toFixed(3)})`;
-      bctx.lineWidth = r * 0.9;
-      bctx.lineCap = 'round';
-      bctx.beginPath();
-      bctx.moveTo(x, y + r * 5);
-      bctx.lineTo(x, y + r * 1.6);
-      bctx.stroke();
-
-      // jądro + poświata
-      const g = bctx.createRadialGradient(x, y, 0, x, y, r * 4);
-      g.addColorStop(0, `rgba(${e.c},${alpha})`);
-      g.addColorStop(0.35, `rgba(${e.c},${(alpha * 0.45).toFixed(3)})`);
-      g.addColorStop(1, `rgba(${e.c},0)`);
-      bctx.fillStyle = g;
-      bctx.beginPath();
-      bctx.arc(x, y, r * 4, 0, 6.2832);
-      bctx.fill();
-      bctx.fillStyle = `rgba(255,255,255,${(alpha * 0.85).toFixed(3)})`;
-      bctx.beginPath();
-      bctx.arc(x, y, r * 0.55, 0, 6.2832);
-      bctx.fill();
-    }
-    bctx.globalAlpha = 1;
-    bctx.lineCap = 'butt';
-    bctx.globalCompositeOperation = 'source-over';
-  }
-
-  /* deszcz — szybkie pionowe smugi światła opadające z pochyleniem */
-  function drawRain(t) {
-    bctx.lineCap = 'round';
-    const span = H + 320;
-    const cols = theme().dust;
-    for (let i = 0; i < rDrops.length; i++) {
-      const d = rDrops[i];
-      const y = (d.y + t * d.v) % span - 160;
-      if (y > H + 40) continue;
-      const c = cols[i % cols.length];
-      const slant = Math.sin(t * 0.4 + d.ph) * 6;
-      bctx.strokeStyle = `rgba(${c},0.35)`;
-      bctx.lineWidth = 1;
-      bctx.beginPath();
-      bctx.moveTo(d.x + slant, y - d.len);
-      bctx.lineTo(d.x, y);
-      bctx.stroke();
-      bctx.strokeStyle = `rgba(255,255,255,0.5)`;
-      bctx.beginPath();
-      bctx.moveTo(d.x + slant * 0.4, y - d.len * 0.25);
-      bctx.lineTo(d.x, y);
-      bctx.stroke();
-    }
-    bctx.lineCap = 'butt';
-  }
-
-  /* promienie — wolno obracające się smugi światła (god rays) z górnego środka */
-  function drawBeams(t) {
-    if (!bctx.createConicGradient) return drawAurora(t);
-    bctx.globalCompositeOperation = 'lighter';
-    const cols = theme().dust;
-    const cx = W * 0.5, cy = -H * 0.15;
-    const SPOKES = 14;
-    const g = bctx.createConicGradient(t * 0.045, cx, cy);
-    // naprzemienne jasne/ciemne sekcje — efekt promieni
-    for (let i = 0; i < SPOKES * 2; i++) {
-      const f = i / (SPOKES * 2);
-      const c = cols[i % cols.length];
-      const a = i % 2 === 0 ? 0.10 + 0.04 * Math.sin(t * 0.5 + i) : 0;
-      g.addColorStop(f, `rgba(${c},${a.toFixed(3)})`);
-    }
-    bctx.fillStyle = g;
-    bctx.fillRect(0, 0, W, H);
-    // drugi, wolniejszy i słabszy zestaw promieni w przeciwną stronę
-    const g2 = bctx.createConicGradient(-t * 0.028, W * 0.8, H * 1.1);
-    for (let i = 0; i < SPOKES * 2; i++) {
-      const f = i / (SPOKES * 2);
-      const c = cols[(i + 1) % cols.length];
-      const a = i % 2 === 0 ? 0.05 : 0;
-      g2.addColorStop(f, `rgba(${c},${a.toFixed(3)})`);
-    }
-    bctx.fillStyle = g2;
-    bctx.fillRect(0, 0, W, H);
-    bctx.globalCompositeOperation = 'source-over';
   }
 
   /* ================= spectrum visualizer ================= */
@@ -728,11 +389,11 @@
   function drawCracks() {
     if (!CRACKS_ON) { clearCracks(); return; }
     if (!cctx || !crackCv) return;
-    const W = crackCv.clientWidth || VW;
-    const H = crackCv.clientHeight || 900;
-    cctx.clearRect(0, 0, W, H);
+    const CW = crackCv.clientWidth || VW;
+    const CH = crackCv.clientHeight || 900;
+    cctx.clearRect(0, 0, CW, CH);
     const gap = 3;
-    const bw = (W - gap * (BARS - 1)) / BARS;
+    const bw = (CW - gap * (BARS - 1)) / BARS;
     cctx.strokeStyle = 'rgba(226,240,255,0.85)';
     cctx.lineWidth = 1;
     cctx.lineCap = 'round';
@@ -744,9 +405,9 @@
       // tylko rosną gdy słupek znów dobije do góry
       const pv = Math.min(1, peaks[i]);
       const h = Math.max(1.5, pv * VH * 0.94);
-      // dół crackCv = dół viz, więc szczyt słupka ląduje na H - h
+      // dół crackCv = dół viz, więc szczyt słupka ląduje na CH - h
       const cx = i * (bw + gap) + bw / 2;
-      const cy = H - h;
+      const cy = CH - h;
       for (let a = 0; a < arms; a++) {
         const seed = i * 131 + a * 57;
         const baseAng = -Math.PI / 2 + (hash(seed) - 0.5) * 2.9;
@@ -791,9 +452,12 @@
     requestAnimationFrame(tick);
   }
 
-  resizeBg();
-  initBlobs();
-  resizeViz();
-  viz.style.display = VIZ_ON ? '' : 'none';
-  requestAnimationFrame(tick);
+  // najpierw wczytaj mody (IPC), potem odpal silnik
+  (async () => {
+    await loadMods();
+    resizeBg();
+    resizeViz();
+    viz.style.display = VIZ_ON ? '' : 'none';
+    requestAnimationFrame(tick);
+  })();
 })();

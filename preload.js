@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('ytmusic', {
   liked: () => ipcRenderer.invoke('yt:liked'),
   upNext: (videoId) => ipcRenderer.invoke('yt:up-next', videoId),
   watchInfo: (videoId) => ipcRenderer.invoke('yt:watch-info', videoId),
+  radio: (videoId) => ipcRenderer.invoke('yt:radio', videoId),
   artist: (channelId) => ipcRenderer.invoke('yt:artist', channelId),
   lyrics: (browseId) => ipcRenderer.invoke('yt:lyrics', browseId),
   rateSong: (videoId, rating) => ipcRenderer.invoke('yt:rate', videoId, rating),
@@ -37,6 +38,25 @@ contextBridge.exposeInMainWorld('ytmusic', {
     minimize: () => ipcRenderer.invoke('win:minimize'),
     toggleMaximize: () => ipcRenderer.invoke('win:toggle-maximize'),
     close: () => ipcRenderer.invoke('win:close'),
+    setAlwaysOnTop: (on) => ipcRenderer.invoke('win:set-always-on-top', on),
+    getAlwaysOnTop: () => ipcRenderer.invoke('win:get-always-on-top'),
     onMaxState: (callback) => ipcRenderer.on('win:max-state', (_event, maximized) => callback(maximized)),
+  },
+  mini: {
+    toggle: () => ipcRenderer.invoke('mini:toggle'),
+    close: () => ipcRenderer.invoke('mini:close'),
+    isOpen: () => ipcRenderer.invoke('mini:is-open'),
+    update: (state) => ipcRenderer.send('mini:state', state),
+    onCommand: (callback) => ipcRenderer.on('mini:command', (_event, cmd) => callback(cmd)),
+    onOpenState: (callback) => ipcRenderer.on('mini:open-state', (_event, open) => callback(open)),
+  },
+  // mody tła — motywy kolorystyczne (.json) i animacje (.js)
+  mods: {
+    list: () => ipcRenderer.invoke('mods:list'),
+    read: (filePath) => ipcRenderer.invoke('mods:read', filePath),
+    import: () => ipcRenderer.invoke('mods:import'),
+    remove: (filePath) => ipcRenderer.invoke('mods:remove', filePath),
+    openFolder: () => ipcRenderer.invoke('mods:open-folder'),
+    onChanged: (callback) => ipcRenderer.on('mods:changed', () => callback()),
   },
 });
