@@ -1,6 +1,12 @@
 # bluetube music — nieoficjalny klient YouTube Music
 
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
+[![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D4.svg)](https://github.com/kaitowicz/bluetube/releases/latest)
+[![VirusTotal](https://img.shields.io/badge/VirusTotal-zeskanowane-brightgreen.svg)](https://www.virustotal.com/gui/file/f91051ab5bbf2885b80b1a664e05f456f448ee197b9d35c76751185c15137d2b)
+
 Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie. Open source na AGPL-3.0.
+
+**English:** An unofficial, dark-blue YouTube Music desktop client for Windows — visualizer, background & widget themes as mods, MP3 downloads, OBS Now Playing widget and Discord Rich Presence. Open source under AGPL-3.0.
 
 **Strona projektu:** https://kaitowicz.github.io/bluetube/
 
@@ -8,15 +14,21 @@ Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie.
 
 - Home, wyszukiwarka z podpowiedziami, playlisty, polubione utwory i historia z YouTube Music
 - Albumy, playlisty i radio generowane przez YouTube Music
+- Strony artystów i kanałów z dyskografią i podobnymi artystami
 - Odtwarzanie audio przez yt-dlp (bez osadzania wideo)
 - **Pobieranie utworów do MP3** — wbudowane, bez dodatkowych narzędzi
 - Zakładka **Pobrane** — odtwarzanie zapisanych plików MP3, usuwanie, otwieranie folderu
 - Kolejka z odtwarzaniem, losowością, powtarzaniem, usuwaniem i zmianą kolejności (drag & drop)
+- **Multiselect w kolejce** — zbiorcze akcje na wielu utworach naraz
+- **Eksport i import playlist jako JSON** — przenieś kolekcje między komputerami
 - Pasek postępu z przewijaniem, głośność, wyciszenie
 - Logowanie Google/YouTube Music w oknie przeglądarki
 - Obsługa klawiszy multimedialnych i Bluetooth (Media Session)
 - Teksty piosenek z podświetlaniem linii
-- Pamięć ostatniego utworu i cache zakładek
+- Animowane tło i wizualizer z wyborem stylu i regulacją czułości
+- **System modów** — motywy tła, animacje, style wizualizera i motywy widgetu OBS jako paczki do pobrania
+- **Widget Now Playing dla OBS** — przezroczysta nakładka na stream z motywami (Szkło, Neon, Liquid Glass…)
+- Pamięć ostatniego utworu, cache zakładek i szybkie wznawianie po restarcie
 - Discord Rich Presence — pokazuje aktualnie odtwarzany utwór
 
 ## Zrzuty ekranu
@@ -25,15 +37,15 @@ Zrzuty z wersji **2.0.0** (Windows).
 
 | Strona główna | Odtwarzacz z utworem |
 | --- | --- |
-| ![Strona główna](docs/screenshots/home.png) | ![Odtwarzacz](docs/screenshots/player.png) |
+| ![Strona główna](docs/screenshots/home.webp) | ![Odtwarzacz](docs/screenshots/player.webp) |
 
 | Playlisty | Wyszukiwarka |
 | --- | --- |
-| ![Playlisty](docs/screenshots/playlists.png) | ![Wyniki wyszukiwania](docs/screenshots/search.png) |
+| ![Playlisty](docs/screenshots/playlists.webp) | ![Wyniki wyszukiwania](docs/screenshots/search.webp) |
 
 | Pobrane | Ustawienia |
 | --- | --- |
-| ![Pobrane](docs/screenshots/downloads.png) | ![Ustawienia](docs/screenshots/settings.png) |
+| ![Pobrane](docs/screenshots/downloads.webp) | ![Ustawienia](docs/screenshots/settings.webp) |
 
 ## Pobieranie
 
