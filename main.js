@@ -5,13 +5,15 @@ const { execFile, spawn } = require('child_process');
 const http = require('http');
 const { promisify } = require('util');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, ipcMain, session, net, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, session, net, shell, dialog, screen } = require('electron');
 const { YTMusic, extractVisitorData } = require('yt-music-node');
 const discord = require('./discord');
 
 const execFileAsync = promisify(execFile);
 
 let mainWindow;
+let miniWindow;
+let miniState = null;
 let ytmusic;
 // Widget Now Playing — lokalny serwer HTTP + SSE dla OBS Browser Source
 let npServer = null;
@@ -36,6 +38,13 @@ const getLoginSession = () => {
   return loginSession;
 };
 const authFile = path.join(app.getPath('userData'), 'account.json');
+const uiFile = path.join(app.getPath('userData'), 'ui.json');
+const loadUi = () => {
+  try { return JSON.parse(fs.readFileSync(uiFile, 'utf8')) || {}; } catch (_) { return {}; }
+};
+const saveUi = (patch) => {
+  try { fs.writeFileSync(uiFile, JSON.stringify({ ...loadUi(), ...patch })); } catch (_) {}
+};
 let visitorDataPromise;
 const getVisitorData = () => {
   visitorDataPromise ||= net.fetch('https://music.youtube.com', { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36' } })
@@ -57,6 +66,7 @@ const createWindow = () => {
     backgroundColor: '#071b3c',
     frame: false,
     thickFrame: true,
+    alwaysOnTop: !!loadUi().alwaysOnTop,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -70,6 +80,10 @@ const createWindow = () => {
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   mainWindow.on('maximize', () => mainWindow.webContents.send('win:max-state', true));
   mainWindow.on('unmaximize', () => mainWindow.webContents.send('win:max-state', false));
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    closeMiniWindow();
+  });
 };
 
 const NP_PORT = 47821;
@@ -129,6 +143,247 @@ ipcMain.handle('win:toggle-maximize', () => {
   else mainWindow.maximize();
 });
 ipcMain.handle('win:close', () => mainWindow?.close());
+ipcMain.handle('win:set-always-on-top', (_e, on) => {
+  const enabled = !!on;
+  saveUi({ alwaysOnTop: enabled });
+  mainWindow?.setAlwaysOnTop(enabled, 'floating');
+  return enabled;
+});
+ipcMain.handle('win:get-always-on-top', () => !!loadUi().alwaysOnTop);
+
+/* ---------- Mini player (osobne okno zawsze na wierzchu) ---------- */
+const MINI_W = 368;
+const MINI_H = 136;
+
+const sendToMain = (channel, ...args) => {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, ...args);
+};
+
+const closeMiniWindow = () => {
+  if (miniWindow && !miniWindow.isDestroyed()) miniWindow.close();
+};
+
+const miniOpacity = (pct) => Math.min(1, Math.max(0.35, Number(pct) / 100));
+const applyMiniOpts = (opts) => {
+  if (!opts || !miniWindow || miniWindow.isDestroyed()) return;
+  if (typeof opts.alwaysOnTop === 'boolean') miniWindow.setAlwaysOnTop(opts.alwaysOnTop, 'floating');
+  if (Number.isFinite(Number(opts.opacity))) miniWindow.setOpacity(miniOpacity(opts.opacity));
+};
+const persistMiniOpts = (opts) => {
+  if (!opts || typeof opts !== 'object') return;
+  if (JSON.stringify(loadUi().miniOpts) === JSON.stringify(opts)) return;
+  saveUi({ miniOpts: opts });
+};
+
+const createMiniWindow = () => {
+  if (miniWindow && !miniWindow.isDestroyed()) return miniWindow;
+  const { workArea } = screen.getPrimaryDisplay();
+  const saved = loadUi().miniBounds;
+  const x = Number.isFinite(saved?.x) ? saved.x : workArea.x + workArea.width - MINI_W - 24;
+  const y = Number.isFinite(saved?.y) ? saved.y : workArea.y + workArea.height - MINI_H - 24;
+  miniWindow = new BrowserWindow({
+    width: MINI_W,
+    height: MINI_H,
+    x,
+    y,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    skipTaskbar: false,
+    show: false,
+    title: 'bluetube mini',
+    icon: path.join(__dirname, 'icon.ico'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload-mini.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  });
+  // 'floating' trzyma okienko nad zwykłymi oknami (ale nie nad fullscreenem)
+  applyMiniOpts(loadUi().miniOpts || { alwaysOnTop: true, opacity: 100 });
+  miniWindow.loadFile(path.join(__dirname, 'renderer', 'mini.html'));
+  miniWindow.once('ready-to-show', () => {
+    if (!miniWindow || miniWindow.isDestroyed()) return;
+    miniWindow.showInactive();
+    if (miniState) miniWindow.webContents.send('mini:state', miniState);
+  });
+  miniWindow.on('moved', () => {
+    if (!miniWindow || miniWindow.isDestroyed()) return;
+    const b = miniWindow.getBounds();
+    saveUi({ miniBounds: { x: b.x, y: b.y } });
+  });
+  miniWindow.on('closed', () => {
+    miniWindow = null;
+    sendToMain('mini:open-state', false);
+  });
+  sendToMain('mini:open-state', true);
+  return miniWindow;
+};
+
+ipcMain.handle('mini:toggle', () => {
+  if (miniWindow && !miniWindow.isDestroyed()) { closeMiniWindow(); return false; }
+  createMiniWindow();
+  return true;
+});
+ipcMain.handle('mini:close', () => { closeMiniWindow(); return false; });
+ipcMain.handle('mini:is-open', () => !!(miniWindow && !miniWindow.isDestroyed()));
+ipcMain.on('mini:state', (_e, state) => {
+  miniState = state;
+  applyMiniOpts(state?.opts);
+  persistMiniOpts(state?.opts);
+  if (miniWindow && !miniWindow.isDestroyed()) miniWindow.webContents.send('mini:state', state);
+});
+ipcMain.on('mini:command', (_e, cmd) => {
+  if (cmd === 'close') { closeMiniWindow(); return; }
+  if (cmd === 'restore') {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+    closeMiniWindow();
+    return;
+  }
+  sendToMain('mini:command', cmd);
+});
+
+/* ---------- Mody: motywy (themes/*.json) i animacje (anims/*.js) ----------
+ * Dwa źródła: wbudowane mods/ przy main.js (shipped) i userData/mods (instalowane
+ * z zipów). UserData ma pierwszeństwo przy kolizji id. */
+const userModsDir = path.join(app.getPath('userData'), 'mods');
+const builtinModsDir = path.join(__dirname, 'mods');
+const MOD_DIRS = [
+  { root: builtinModsDir, priority: 0 },
+  { root: userModsDir, priority: 1 },
+];
+
+const scanMods = () => {
+  const found = new Map(); // "kind:id" -> entry (późniejszy root nadpisuje)
+  for (const { root, priority } of MOD_DIRS) {
+    for (const [dir, kind] of [['themes', 'theme'], ['anims', 'anim']]) {
+      const abs = path.join(root, dir);
+      let files = [];
+      try { files = fs.readdirSync(abs); } catch (_) { continue; }
+      for (const f of files) {
+        const ext = path.extname(f).toLowerCase();
+        if ((kind === 'theme' && ext !== '.json') || (kind === 'anim' && ext !== '.js')) continue;
+        const id = path.basename(f, ext);
+        if (!/^[\w-]+$/.test(id)) continue;
+        const filePath = path.join(abs, f);
+        let name = id;
+        if (kind === 'theme') {
+          try { name = JSON.parse(fs.readFileSync(filePath, 'utf8')).name || id; } catch (_) {}
+        }
+        found.set(`${kind}:${id}`, { kind, id, name, path: filePath, priority });
+      }
+    }
+  }
+  return [...found.values()].sort((a, b) => a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id));
+};
+
+ipcMain.handle('mods:list', () => scanMods());
+
+ipcMain.handle('mods:read', (_e, filePath) => {
+  const resolved = path.resolve(String(filePath || ''));
+  const ok = MOD_DIRS.some(({ root }) => resolved.startsWith(path.resolve(root) + path.sep));
+  if (!ok || !fs.existsSync(resolved)) return null;
+  try { return fs.readFileSync(resolved, 'utf8'); } catch (_) { return null; }
+});
+
+const unzipTo = async (zipPath, destDir) => {
+  fs.mkdirSync(destDir, { recursive: true });
+  try {
+    await execFileAsync('tar', ['-xf', zipPath, '-C', destDir]);
+    return;
+  } catch (_) {}
+  // fallback: PowerShell Expand-Archive (starsze systemy bez bsdtar)
+  await execFileAsync('powershell', [
+    '-NoProfile', '-Command',
+    `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${destDir.replace(/'/g, "''")}' -Force`,
+  ]);
+};
+
+const collectModFiles = (dir, out = { themes: [], anims: [] }) => {
+  let entries = [];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return out; }
+  for (const e of entries) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) collectModFiles(p, out);
+    else if (e.isFile() && /(^|[\\/])themes[\\/][^\\/]+\.json$/i.test(p)) out.themes.push(p);
+    else if (e.isFile() && /(^|[\\/])anims[\\/][^\\/]+\.js$/i.test(p)) out.anims.push(p);
+  }
+  return out;
+};
+
+ipcMain.handle('mods:import', async () => {
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Importuj paczke modów (.zip)',
+    filters: [{ name: 'Zip', extensions: ['zip'] }],
+    properties: ['openFile'],
+  });
+  if (canceled || !filePaths.length) return { ok: false, canceled: true };
+
+  const result = { ok: true, themes: 0, anims: 0, errors: [] };
+  const tmp = path.join(os.tmpdir(), `bluetube-mods-${Date.now()}`);
+  try {
+    await unzipTo(filePaths[0], tmp);
+    const files = collectModFiles(tmp);
+    // manifest.toml — opcjonalne metadane paczki (name/version)
+    try {
+      const toml = fs.readFileSync(path.join(tmp, 'manifest.toml'), 'utf8');
+      result.pack = {
+        name: toml.match(/^name\s*=\s*"([^"]+)"/m)?.[1] || null,
+        version: toml.match(/^version\s*=\s*"([^"]+)"/m)?.[1] || null,
+      };
+    } catch (_) {}
+    const install = (kind, dirName, list) => {
+      const destDir = path.join(userModsDir, dirName);
+      fs.mkdirSync(destDir, { recursive: true });
+      for (const src of list) {
+        const dest = path.join(destDir, path.basename(src));
+        try {
+          if (kind === 'theme') JSON.parse(fs.readFileSync(src, 'utf8'));
+          else if (!fs.readFileSync(src, 'utf8').includes('drawMod_')) throw new Error('brak drawMod_');
+          fs.copyFileSync(src, dest);
+          result[kind === 'theme' ? 'themes' : 'anims']++;
+        } catch (err) {
+          result.errors.push(`${path.basename(src)}: ${err.message}`);
+        }
+      }
+    };
+    install('theme', 'themes', files.themes);
+    install('anim', 'anims', files.anims);
+    if (!result.themes && !result.anims) result.ok = false;
+  } catch (err) {
+    result.ok = false;
+    result.errors.push(err.message || String(err));
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  if (result.ok) sendToMain('mods:changed');
+  return result;
+});
+
+// usuwanie tylko z userData/mods — wbudowane mods/ są nietykalne
+ipcMain.handle('mods:remove', (_e, filePath) => {
+  const resolved = path.resolve(String(filePath || ''));
+  const root = path.resolve(userModsDir) + path.sep;
+  if (!resolved.startsWith(root) || !fs.existsSync(resolved)) return false;
+  try { fs.rmSync(resolved, { force: true }); sendToMain('mods:changed'); return true; }
+  catch (_) { return false; }
+});
+
+ipcMain.handle('mods:open-folder', () => {
+  fs.mkdirSync(userModsDir, { recursive: true });
+  return shell.openPath(userModsDir);
+});
 
 const client = async () => {
   if (!ytmusic) {
@@ -292,6 +547,13 @@ ipcMain.handle('yt:up-next', (_e, videoId) => safeCall(async () => {
 ipcMain.handle('yt:watch-info', (_e, videoId) => safeCall(async () => {
   const p = await (await client()).getWatchPlaylist({ videoId });
   return { lyricsId: p.lyrics || null, relatedId: p.related || null };
+}));
+ipcMain.handle('yt:radio', (_e, videoId) => safeCall(async () => {
+  const p = await (await client()).getWatchPlaylist({ videoId, radio: true });
+  return {
+    tracks: (p.tracks || []).map(simplify),
+    radioId: p.playlistId || null,
+  };
 }));
 ipcMain.handle('yt:artist', (_e, channelId) => safeCall(async () => {
   const y = await client();

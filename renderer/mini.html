@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bluetube mini</title>
+  <link rel="stylesheet" href="mini.css" />
+</head>
+<body>
+  <div class="mini">
+    <img id="art" class="art" src="icon.png" alt="" title="Pokaż pełne okno" />
+    <div class="body">
+      <div class="meta">
+        <strong id="title">bluetube music</strong>
+        <small id="artist">Mini player</small>
+      </div>
+      <div class="controls">
+        <button id="prev" class="ctrl" title="Poprzedni">⏮</button>
+        <button id="play" class="ctrl play" title="Odtwórz/Pauza">▶</button>
+        <button id="next" class="ctrl" title="Następny">⏭</button>
+      </div>
+      <div id="progress" class="progress" title="Przewiń"><div id="fill" class="fill"></div></div>
+    </div>
+    <div class="side">
+      <button id="restore" class="side-btn" title="Pełne okno">⤢</button>
+      <button id="close" class="side-btn" title="Zamknij">✕</button>
+    </div>
+  </div>
+  <script src="mini.js"></script>
+</body>
+</html>
