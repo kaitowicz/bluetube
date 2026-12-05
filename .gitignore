@@ -7,5 +7,6 @@ runtime/
 vendor/
 discord.json
 promocja.txt
+mod-packs/
 .gitignore
 .freebuff/
