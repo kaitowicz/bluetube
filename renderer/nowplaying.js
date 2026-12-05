@@ -68,6 +68,15 @@
     }
   };
 
+  // motywy widgetu z modów (mods/wthemes/*.css) — serwer skleja je w jeden arkusz
+  fetch('/wthemes.css').then((r) => (r.ok ? r.text() : '')).then((css) => {
+    if (!css || !css.trim()) return;
+    const st = document.createElement('style');
+    st.id = 'wtheme-mods';
+    st.textContent = css;
+    document.head.appendChild(st);
+  }).catch(() => {});
+
   const es = new EventSource('/events');
   es.onmessage = (e) => {
     try { apply(JSON.parse(e.data)); } catch (_) {}

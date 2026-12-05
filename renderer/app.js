@@ -82,15 +82,20 @@ function enhanceSelect(sel) {
   menu._wrap = wrap;
   document.body.appendChild(menu);
   const items = [];
-  for (const opt of sel.options) {
-    const it = document.createElement('div');
-    it.className = 'cselect-opt';
-    it.textContent = opt.textContent;
-    it.dataset.v = opt.value;
-    it.onclick = () => pick(opt.value);
-    menu.appendChild(it);
-    items.push(it);
-  }
+  const buildItems = () => {
+    menu.innerHTML = '';
+    items.length = 0;
+    for (const opt of sel.options) {
+      const it = document.createElement('div');
+      it.className = 'cselect-opt';
+      it.textContent = opt.textContent;
+      it.dataset.v = opt.value;
+      it.onclick = () => pick(opt.value);
+      menu.appendChild(it);
+      items.push(it);
+    }
+  };
+  buildItems();
   const label = btn.querySelector('.cselect-label');
   const sync = () => {
     const opt = sel.selectedOptions?.[0] || sel.options[sel.selectedIndex];
@@ -126,6 +131,8 @@ function enhanceSelect(sel) {
   btn.onclick = (e) => { e.stopPropagation(); menu.classList.contains('open') ? close() : open(); };
   btn.onkeydown = (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); } };
   sel._cselSync = sync;
+  // przebudowa pozycji menu po dynamicznej zmianie <option> (np. mody widgetu)
+  sel._cselRebuild = () => { buildItems(); sync(); };
   sel.parentNode.insertBefore(wrap, sel);
   wrap.appendChild(sel);
   wrap.appendChild(btn);
@@ -412,10 +419,36 @@ async function renderHome() {
 
 function paintPlaylists(items) {
   content.innerHTML = `
-    <div class="hero"><div><h1>${safe(t('yourPlaylists'))}</h1><p>${safe(t('playlistsFromAccount'))}</p></div></div>
+    <div class="hero">
+      <div><h1>${safe(t('yourPlaylists'))}</h1><p>${safe(t('playlistsFromAccount'))}</p></div>
+      <button class="btn btn-ghost" id="importPlaylistBtn">⇧ ${safe(t('importPlaylist'))}</button>
+    </div>
     ${items.length ? `<div class="card-grid">${items.map(cardHtml).join('')}</div>` : `<div class="empty">${safe(t('noPlaylists'))}</div>`}
   `;
   bindItems();
+  $('#importPlaylistBtn').onclick = importPlaylistFlow;
+}
+
+// import playlisty z pliku JSON -> nowa playlista na koncie + utwory w paczkach
+async function importPlaylistFlow() {
+  if (!state.loggedIn) { toast(t('loginToLike')); return; }
+  let r = null;
+  try { r = await ytmusic.importPlaylist(); } catch (err) { toast(err.message || t('error')); return; }
+  if (!r) return; // anulowano w dialogu
+  if (r.error) { toast(`${t('importBadFile')}: ${r.error}`); return; }
+  const videoIds = [...new Set((r.tracks || []).map((t) => t.videoId).filter(Boolean))];
+  if (!videoIds.length) { toast(t('importNoTracks')); return; }
+  try {
+    const id = await ytmusic.createPlaylist(r.name || 'Import');
+    if (!id) throw new Error('create playlist failed');
+    for (let i = 0; i < videoIds.length; i += 100) {
+      await ytmusic.addToPlaylist(id, videoIds.slice(i, i + 100));
+    }
+    toast(t('importDone', { name: r.name }));
+    view('playlists');
+  } catch (err) {
+    toast(err.message || t('error'));
+  }
 }
 
 async function renderPlaylists() {
@@ -546,21 +579,25 @@ async function renderSettings() {
   if (!Array.isArray(mods)) mods = [];
   const BUILTIN_STYLE_KEYS = { aurora: 'bgStyleAurora', galaxy: 'bgStyleGalaxy', matrix: 'bgStyleMatrix', stars: 'bgStyleStars', wave: 'bgStyleWave', ember: 'bgStyleEmber', rain: 'bgStyleRain', beams: 'bgStyleBeams' };
   const BUILTIN_THEME_KEYS = { ocean: 'themeOcean', nebula: 'themeNebula', sunset: 'themeSunset', mono: 'themeMono' };
+  const BUILTIN_VIZ_KEYS = { bars: 'vizStyleBars', wave: 'vizStyleWave', dots: 'vizStyleDots', mirror: 'vizStyleMirror' };
+  const kindKey = (m) => (m.kind === 'anim' ? BUILTIN_STYLE_KEYS[m.id] : m.kind === 'viz' ? BUILTIN_VIZ_KEYS[m.id] : m.kind === 'theme' ? BUILTIN_THEME_KEYS[m.id] : null);
   const modLabel = (m) => {
-    const key = m.kind === 'anim' ? BUILTIN_STYLE_KEYS[m.id] : BUILTIN_THEME_KEYS[m.id];
+    const key = kindKey(m);
     return key ? t(key) : (m.name || m.id);
   };
   const animMods = mods.filter((m) => m.kind === 'anim');
   const themeMods = mods.filter((m) => m.kind === 'theme');
+  const vizMods = mods.filter((m) => m.kind === 'viz');
   const styleList = animMods.length ? animMods : Object.keys(BUILTIN_STYLE_KEYS).map((id) => ({ kind: 'anim', id, name: t(BUILTIN_STYLE_KEYS[id]) }));
   const themeList = themeMods.length ? themeMods : Object.keys(BUILTIN_THEME_KEYS).map((id) => ({ kind: 'theme', id, name: t(BUILTIN_THEME_KEYS[id]) }));
+  const vizStyleList = vizMods.length ? vizMods : Object.keys(BUILTIN_VIZ_KEYS).map((id) => ({ kind: 'viz', id, name: t(BUILTIN_VIZ_KEYS[id]) }));
   // zapisany wybór zawsze widoczny, nawet gdy mod zniknął z dysku
   const modOptions = (list, current) => {
     const items = current && !list.some((o) => o.id === current) ? [...list, { id: current, name: current }] : list;
     return items.map((o) => `<option value="${safe(o.id)}" ${o.id === current ? 'selected' : ''}>${safe(modLabel(o))}</option>`).join('');
   };
   const modRows = mods.length
-    ? mods.map((m) => `<div class="set-row set-mod-row"><span>${safe(modLabel(m))}</span><span class="set-val">${safe(t(m.kind === 'anim' ? 'modsAnimKind' : 'modsThemeKind'))}</span>${m.priority === 1 ? `<button class="btn btn-ghost btn-sm set-mod-del" data-path="${safe(m.path)}">${safe(t('modsRemove'))}</button>` : `<span class="set-note">${safe(t('modsBuiltin'))}</span>`}</div>`).join('')
+    ? mods.map((m) => `<div class="set-row set-mod-row"><span>${safe(modLabel(m))}</span><span class="set-val">${safe(t(m.kind === 'anim' ? 'modsAnimKind' : m.kind === 'viz' ? 'modsVizKind' : m.kind === 'wtheme' ? 'modsWthemeKind' : 'modsThemeKind'))}</span>${m.priority === 1 ? `<button class="btn btn-ghost btn-sm set-mod-del" data-path="${safe(m.path)}">${safe(t('modsRemove'))}</button>` : `<span class="set-note">${safe(t('modsBuiltin'))}</span>`}</div>`).join('')
     : `<p class="set-desc">${safe(t('modsEmpty'))}</p>`;
   content.innerHTML = `
     <div class="hero"><div><h1>${safe(t('nav_settings'))}</h1></div></div>
@@ -602,6 +639,15 @@ async function renderSettings() {
           </select>
         </div>
         <label class="set-check"><input type="checkbox" id="setViz" ${s.appearance.viz ? 'checked' : ''} /> ${safe(t('setVisualizer'))}</label>
+        <div class="set-row" id="setVizStyleRow" style="display:${s.appearance.viz ? 'flex' : 'none'}"><label for="setVizStyle">${safe(t('setVizStyle'))}</label>
+          <select id="setVizStyle" class="set-input">
+            ${modOptions(vizStyleList, s.appearance.vizStyle)}
+          </select>
+        </div>
+        <div id="setVizSensWrap" style="display:${s.appearance.viz ? 'block' : 'none'}">
+          <div class="set-row"><label for="setVizSens">${safe(t('setVizSensitivity'))}</label><span id="setVizSensVal" class="set-val">${s.appearance.vizSensitivity ?? 100}%</span></div>
+          <input id="setVizSens" class="set-range" type="range" min="50" max="200" step="5" value="${s.appearance.vizSensitivity ?? 100}" />
+        </div>
         <label class="set-check" id="setCracksRow" style="display:${s.appearance.viz ? 'flex' : 'none'}"><input type="checkbox" id="setCracks" ${s.appearance.cracks ? 'checked' : ''} /> ${safe(t('setCracks'))}</label>
         <div class="set-row set-actions" style="margin-top:14px">
           <button id="setModsImport" class="btn btn-primary btn-sm">${safe(t('modsImport'))}</button>
@@ -679,18 +725,26 @@ async function renderSettings() {
   };
   $('#setBgStyle').onchange = (e) => window.saveSettings({ appearance: { bgStyle: e.target.value } });
   $('#setBgTheme').onchange = (e) => window.saveSettings({ appearance: { bgTheme: e.target.value } });
+  // styl wizualizera i czułość przełączają się na żywo (fx.js polluje settings)
+  $('#setVizStyle').onchange = (e) => window.saveSettings({ appearance: { vizStyle: e.target.value } });
+  $('#setVizSens').oninput = (e) => {
+    const v = Number(e.target.value);
+    $('#setVizSensVal').textContent = `${v}%`;
+    window.saveSettings({ appearance: { vizSensitivity: v } });
+  };
   reloadOnChange('#setViz', 'viz');
   reloadOnChange('#setCracks', 'cracks');
   enhanceSelect($('#setLang'));
   enhanceSelect($('#setBgStyle'));
   enhanceSelect($('#setBgTheme'));
+  enhanceSelect($('#setVizStyle'));
 
   // mody tła — import paczki .zip, otwarcie folderu, usuwanie zainstalowanych
   $('#setModsImport').onclick = async () => {
     try {
       const r = await ytmusic.mods?.import?.();
       if (!r || r.canceled) return;
-      if (r.ok) toast(`${t('modsImported')}: ${r.themes + r.anims}`);
+      if (r.ok) toast(`${t('modsImported')}: ${r.themes + r.anims + (r.vizs || 0) + (r.wthemes || 0)}`);
       else toast(r.errors?.[0] ? `${t('modsBadFile')}: ${r.errors[0]}` : t('modsNothingFound'));
       renderSettings();
     } catch (err) {
@@ -815,6 +869,7 @@ async function openItem(item) {
             <div style="margin-top:14px;display:flex;gap:10px">
               <button class="btn btn-primary" id="playAll">▶ ${safe(t('playAll'))}</button>
               <button class="btn btn-ghost" id="shuffleAll">⇄ ${safe(t('shuffleBtn'))}</button>
+              ${isPlaylist ? `<button class="btn btn-ghost" id="exportJson">⇩ ${safe(t('exportJson'))}</button>` : ''}
             </div>
           </div>
         </div>
@@ -822,6 +877,19 @@ async function openItem(item) {
       `;
       $('#playAll').onclick = () => playQueue(tracks, 0);
       $('#shuffleAll').onclick = () => playQueue(shuffled(tracks), 0);
+      const exportBtn = $('#exportJson');
+      if (exportBtn) exportBtn.onclick = async () => {
+        const data = {
+          name: p.title || 'playlist',
+          links: tracks.filter((t) => t.videoId)
+            .map((t) => `https://music.youtube.com/watch?v=${t.videoId}`),
+        };
+        try {
+          if (await ytmusic.exportPlaylist(data, p.title)) toast(t('exportDone'));
+        } catch (err) {
+          toast(err.message || t('error'));
+        }
+      };
       bindQueueRows(tracks);
       return;
     }
@@ -956,7 +1024,16 @@ async function loadCurrent() {
   const switchTimer = noSwitchFx ? null : setTimeout(() => { if (seq === loadSeq) showSwitchUI(prevItem, item); }, 40);
   document.querySelector('.player').classList.add('loading');
   try {
-    const url = item.localUrl || await ytmusic.stream(item.videoId);
+    let url = item.localUrl;
+    // URL streamu przetrzymany w localStorage — pomija wolne wywołanie yt-dpła
+    // przy szybkim restarcie aplikacji (sprawdzamy parametr expire w linku)
+    if (!url && lastStreamUrl?.videoId === item.videoId && streamUrlFresh(lastStreamUrl.url)) {
+      url = lastStreamUrl.url;
+    }
+    if (!url) {
+      url = await ytmusic.stream(item.videoId);
+      lastStreamUrl = item.videoId ? { videoId: item.videoId, url } : null;
+    }
     if (seq !== loadSeq) return;
     const prevEl = audio;
     const nextEl = prevEl === audioA ? audioB : audioA;
@@ -1060,7 +1137,7 @@ function syncNowPlaying() {
     eq: w.eq !== false,
     accent: w.accent || '#38bdf8',
     scale: w.scale ?? 1,
-    theme: w.theme || 'glass',
+    theme: w.theme || 'minimal',
   };
   if (!cur) { ytmusic.npUpdate({ clear: true, opts }); return; }
   ytmusic.npUpdate({
@@ -1737,6 +1814,18 @@ function highlightLyric() {
 
 const STORE_KEY = 'bluetube:last';
 let pendingSeek = null;
+let lastStreamUrl = null;
+
+// googlevideo URL-e mają parametr expire (unix seconds) — używamy tylko gdy
+// link jest jeszcze ważny (z zapasem 30 s); bez expire traktujemy jako nieważny
+const streamUrlFresh = (url) => {
+  try {
+    const exp = Number(new URL(url).searchParams.get('expire'));
+    return Number.isFinite(exp) && exp * 1000 > Date.now() + 30000;
+  } catch (_) {
+    return false;
+  }
+};
 
 const persistState = () => {
   try {
@@ -1748,6 +1837,7 @@ const persistState = () => {
       })),
       index: state.index,
       time: audio.currentTime || 0,
+      streamUrl: lastStreamUrl,
     }));
   } catch (_) {}
 };
@@ -1764,6 +1854,7 @@ async function restoreLast() {
     state.queue = q;
     state.index = Math.min(Math.max(0, saved.index || 0), q.length - 1);
     pendingSeek = saved.time > 0 ? saved.time : null;
+    lastStreamUrl = saved.streamUrl || null;
     noSwitchFx = true;
     await loadCurrent();
     noSwitchFx = false;
@@ -1907,14 +1998,33 @@ const updateObsSizeHint = () => {
   $('#wObsSize').textContent = t('setWidgetObsSize', { w: Math.round(400 * scale), h: Math.round(100 * scale) });
 };
 
-function openWidgetEditor() {
+// motywy widgetu: wbudowany tylko Minimalny — reszta (glass/neon/liquid/...)
+// to mody wtheme (*.css z mods/ i paczek mod-packs/wtheme-*.zip)
+const WIDGET_BUILTIN_THEMES = [
+  ['minimal', 'themeMinimal'],
+];
+async function fillWidgetThemes() {
+  const sel = $('#wTheme');
+  if (!sel) return;
+  let mods = [];
+  try { mods = ((await ytmusic.mods?.list?.()) || []).filter((m) => m.kind === 'wtheme'); } catch (_) {}
+  const cur = window.getSettings().widget.theme || 'minimal';
+  sel.innerHTML = [
+    ...WIDGET_BUILTIN_THEMES.map(([id, key]) => ({ id, name: t(key) })),
+    ...mods.map((m) => ({ id: m.id, name: m.name || m.id })),
+  ].map((o) => `<option value="${safe(o.id)}" ${o.id === cur ? 'selected' : ''}>${safe(o.name)}</option>`).join('');
+  sel._cselRebuild?.();
+}
+
+async function openWidgetEditor() {
+  await fillWidgetThemes();
   const w = window.getSettings().widget;
   $('#wCover').checked = w.cover !== false;
   $('#wArtist').checked = w.artist !== false;
   $('#wProgress').checked = w.progress !== false;
   $('#wTime').checked = w.time !== false;
   $('#wEq').checked = w.eq !== false;
-  $('#wTheme').value = w.theme || 'glass';
+  $('#wTheme').value = w.theme || 'minimal';
   $('#wTheme')._cselSync?.();
   enhanceSelect($('#wTheme'));
   $('#wAccent').value = w.accent || '#38bdf8';
@@ -1995,8 +2105,10 @@ applyAutoScale();
   const accountBox = $('#accountBox');
   accountBox?.classList.add('loading');
   $('#accountStatus').textContent = t('loadingAccount');
-  setAccount(await ytmusic.account());
+  // konto i wznowienie odtwarzania lecą równolegle — restore nie czeka na account
+  const accountP = ytmusic.account();
   const restored = await restoreLast();
+  setAccount(await accountP);
   if (!restored) view('home');
   if (window.getSettings?.().widget?.enabled) {
     ytmusic.npSetEnabled?.(true).then(() => syncNowPlaying()).catch(() => {});

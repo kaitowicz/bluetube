@@ -6,8 +6,8 @@
     discord: { enabled: true, clientId: '' },
     playback: { volume: 80 },
     mini: { alwaysOnTop: true, opacity: 100, accent: '#38bdf8', art: true, progress: true },
-    appearance: { bg: true, viz: true, cracks: false, bgStyle: 'aurora', bgTheme: 'ocean' },
-    widget: { enabled: false, cover: true, artist: true, progress: true, time: true, eq: true, accent: '#38bdf8', scale: 1, theme: 'glass' },
+    appearance: { bg: true, viz: true, cracks: false, bgStyle: 'aurora', bgTheme: 'ocean', vizStyle: 'bars', vizSensitivity: 100 },
+    widget: { enabled: false, cover: true, artist: true, progress: true, time: true, eq: true, accent: '#38bdf8', scale: 1, theme: 'minimal' },
   };
 
   const merge = (base, patch) => {
