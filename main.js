@@ -281,6 +281,31 @@ const ytdlpExe = findBin('yt-dlp.exe');
 const ffmpegBundled = findBin('ffmpeg.exe');
 const ytdlpBase = () => (ytdlpExe ? { cmd: ytdlpExe, prefix: [] } : { cmd: 'python', prefix: ['-m', 'yt_dlp'] });
 
+const ytdlpCookieArgs = () => {
+  try {
+    if (!fs.existsSync(authFile)) return null;
+    const auth = JSON.parse(fs.readFileSync(authFile, 'utf8'));
+    if (!auth?.cookie) return null;
+    const cookieDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bluetube-cookies-'));
+    const cookieFile = path.join(cookieDir, 'cookies.txt');
+    const lines = ['# Netscape HTTP Cookie File', auth.cookie.split(';').map((part) => part.trim()).filter(Boolean).map((part) => {
+      const eq = part.indexOf('=');
+      const name = eq === -1 ? part : part.slice(0, eq);
+      const value = eq === -1 ? '' : part.slice(eq + 1);
+      return `.youtube.com\tTRUE\t/\tTRUE\t0\t${name}\t${value}`;
+    }).join('\n')];
+    fs.writeFileSync(cookieFile, lines.join('\n'));
+    return { cookieDir, args: ['--cookies', cookieFile, '--user-agent', auth['user-agent'] || LOGIN_UA] };
+  } catch (_) {
+    return null;
+  }
+};
+
+const removeCookieDir = (cookieDir) => {
+  if (!cookieDir) return;
+  try { fs.rmSync(cookieDir, { recursive: true, force: true }); } catch (_) {}
+};
+
 const getFfmpegExe = async () => {
   if (ffmpegBundled) return ffmpegBundled;
   try {
@@ -291,9 +316,10 @@ const getFfmpegExe = async () => {
   return null;
 };
 
-const runYtDlp = (args, videoId) => new Promise((resolve, reject) => {
+const runYtDlp = (args, videoId, extraArgs = []) => new Promise((resolve, reject) => {
   const { cmd, prefix } = ytdlpBase();
-  const proc = spawn(cmd, [...prefix, ...args], { windowsHide: true });
+  const cookieAuth = ytdlpCookieArgs();
+  const proc = spawn(cmd, [...prefix, ...extraArgs, ...args, ...(cookieAuth?.args || [])], { windowsHide: true });
   let errBuf = '';
   const onData = (d) => {
     const s = d.toString();
@@ -302,8 +328,12 @@ const runYtDlp = (args, videoId) => new Promise((resolve, reject) => {
   };
   proc.stdout.on('data', onData);
   proc.stderr.on('data', (d) => { onData(d); errBuf += d.toString(); });
-  proc.on('error', reject);
+  proc.on('error', (error) => {
+    removeCookieDir(cookieAuth?.cookieDir);
+    reject(error);
+  });
   proc.on('close', (code) => {
+    removeCookieDir(cookieAuth?.cookieDir);
     if (code === 0) {
       mainWindow?.webContents.send('yt:dl-progress', { videoId, pct: 100 });
       resolve();
@@ -334,7 +364,14 @@ ipcMain.handle('yt:download', async (_e, { videoId, title, exportMode, thumbnail
     }
     const url = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
     // 1) surowe audio do katalogu temp — stamtąd nie zostaje nic w Music
-    await runYtDlp(['--newline', '--no-playlist', '--no-warnings', '-f', 'bestaudio/best', '-o', path.join(tmpDir, 'audio.%(ext)s'), url], videoId);
+    const dlArgs = ['--newline', '--js-runtimes', 'node', '--no-playlist', '--no-warnings', '-f', 'bestaudio[ext=m4a]/bestaudio/best', '-o', path.join(tmpDir, 'audio.%(ext)s'), url];
+    try {
+      await runYtDlp(dlArgs, videoId);
+    } catch (e) {
+      // część utworów ma puste formaty dla domyślnych klientów — android client zwraca audio
+      if (!/format is not available/i.test(e?.message || '')) throw e;
+      await runYtDlp(dlArgs, videoId, ['--extractor-args', 'youtube:player_client=android']);
+    }
     const src = fs.readdirSync(tmpDir).map((f) => path.join(tmpDir, f)).find((f) => /\.(webm|m4a|opus|ogg|mp4|aac|mp3|flac)$/i.test(f));
     if (!src) throw new Error('yt-dlp nie zapisał pliku audio');
     // 2) konwersja do MP3 prosto do docelowego pliku
@@ -425,10 +462,15 @@ const cacheStream = (videoId, url) => {
 const getStreamUrl = async (videoId, args) => {
   const watchUrl = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
   const { cmd, prefix } = ytdlpBase();
-  const { stdout } = await execFileAsync(cmd, [...prefix, '--js-runtimes', 'node', '-g', '--no-playlist', '--no-warnings', ...args, '-f', 'bestaudio[ext=m4a]/bestaudio/best', watchUrl], { timeout: 90000, maxBuffer: 1024 * 1024 });
-  const audioUrl = stdout.trim().split(/\r?\n/)[0];
-  if (!audioUrl) throw new Error('yt-dlp nie zwrócił adresu audio');
-  return audioUrl;
+  const cookieAuth = ytdlpCookieArgs();
+  try {
+    const { stdout } = await execFileAsync(cmd, [...prefix, '--js-runtimes', 'node', '-g', '--no-playlist', '--no-warnings', ...args, ...(cookieAuth?.args || []), '-f', 'bestaudio[ext=m4a]/bestaudio/best', watchUrl], { timeout: 90000, maxBuffer: 1024 * 1024 });
+    const audioUrl = stdout.trim().split(/\r?\n/)[0];
+    if (!audioUrl) throw new Error('yt-dlp nie zwrócił adresu audio');
+    return audioUrl;
+  } finally {
+    removeCookieDir(cookieAuth?.cookieDir);
+  }
 };
 ipcMain.handle('yt:stream', async (_e, videoId) => {
   try {
