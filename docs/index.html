@@ -94,6 +94,16 @@
   }
   .ver-badge::before{content:'';width:7px;height:7px;border-radius:50%;background:#38bdf8;box-shadow:0 0 10px #38bdf8;animation:verPulse 2s ease-in-out infinite}
   @keyframes verPulse{0%,100%{opacity:.5}50%{opacity:1}}
+  .fix-badge{
+    display:inline-flex;align-items:center;gap:10px;margin-bottom:22px;
+    font-size:13px;font-weight:700;letter-spacing:.04em;
+    color:#fff;border-radius:999px;padding:8px 20px;
+    background:linear-gradient(90deg,#0ea5e9,#6366f1,#a855f7);
+    box-shadow:0 8px 30px rgba(99,102,241,.4),0 0 0 1px rgba(255,255,255,.15) inset;
+    animation:fixGlow 3s ease-in-out infinite;
+  }
+  .fix-badge svg{width:15px;height:15px;flex:none}
+  @keyframes fixGlow{0%,100%{box-shadow:0 8px 30px rgba(99,102,241,.35),0 0 0 1px rgba(255,255,255,.12) inset}50%{box-shadow:0 8px 40px rgba(168,85,247,.55),0 0 0 1px rgba(255,255,255,.2) inset}}
 
   /* ---------- roadmap ---------- */
   .roadmap{max-width:720px;margin:0 auto;text-align:left}
@@ -174,6 +184,7 @@
 
 <header class="hero">
   <img class="logo" src="bluetube.svg" alt="bluetube music" />
+  <div class="fix-badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4.5 4.5 0 0 0-6 6L3 18l3 3 5.7-5.7a4.5 4.5 0 0 0 6-6L14 13l-3-3z"/></svg>2.0.1 · poprawka błędu pobierania MP3</div>
   <h1>Twoja muzyka.<br /><span>Twoje niebo.</span></h1>
   <p>Nieoficjalny, ciemnoniebieski klient desktopowy YouTube Music. Zbudowany na Electronie, z własnym layoutem i w pełni otwartym kodem.</p>
   <div class="cta">
