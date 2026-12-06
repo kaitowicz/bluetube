@@ -832,3 +832,7 @@ textarea.set-input{resize:vertical;min-height:70px;font-family:inherit;line-heig
 .modhub-item .mh-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .modhub-item .mh-meta{font-size:11px;color:var(--muted);margin-top:2px;display:flex;gap:8px;flex-wrap:wrap}
 .modhub-item .mh-desc{font-size:11.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.modhub-item .mh-shot{
+  width:64px;height:40px;flex:none;border-radius:8px;object-fit:cover;
+  border:1px solid var(--line);background:#0a1630;
+}
