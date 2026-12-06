@@ -816,6 +816,7 @@ async function renderSettings() {
     const kindLabel = (k) => t({ theme: 'modsThemeKind', anim: 'modsAnimKind', viz: 'modsVizKind', wtheme: 'modsWthemeKind', qtheme: 'modsQthemeKind', ptheme: 'modsPthemeKind', ctheme: 'modsCthemeKind', lang: 'modsLangKind' }[k] || 'modsThemeKind');
     modHubList.innerHTML = r.mods.map((m, i) => `
       <div class="modhub-item">
+        ${m.shot ? `<img class="mh-shot" src="${safe(m.shot)}" alt="" loading="lazy" />` : ''}
         <div class="mh-info">
           <div class="mh-name">${safe(m.name || m.id || `mod ${i + 1}`)}</div>
           <div class="mh-meta"><span>${safe(kindLabel(m.kind))}</span>${m.version ? `<span>v${safe(m.version)}</span>` : ''}${m.size ? `<span>${safe(m.size)}</span>` : ''}</div>
