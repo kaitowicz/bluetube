@@ -415,17 +415,24 @@ ipcMain.handle('mods:import', async () => {
 
 /* ---------- Modhub: manifest + pobieranie paczek z URL ---------- */
 
-const MODHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/kaitowicz/bluetube-mods/main/manifest.json';
+const MODHUB_MANIFEST_URLS = [
+  'https://raw.githubusercontent.com/kaitowicz/bluetube-mods/main/manifest.json',
+  'https://raw.githubusercontent.com/kaitowicz/bluetube/main/modhub/manifest.json',
+];
 
 ipcMain.handle('mods:hub', async () => {
-  try {
-    const res = await net.fetch(MODHUB_MANIFEST_URL, { signal: AbortSignal.timeout(10000) });
-    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
-    const j = await res.json();
-    return { ok: true, mods: Array.isArray(j?.mods) ? j.mods : [] };
-  } catch (err) {
-    return { ok: false, error: String(err?.message || err) };
+  let lastErr = '';
+  for (const url of MODHUB_MANIFEST_URLS) {
+    try {
+      const res = await net.fetch(url, { signal: AbortSignal.timeout(10000) });
+      if (!res.ok) { lastErr = `HTTP ${res.status}`; continue; }
+      const j = await res.json();
+      return { ok: true, mods: Array.isArray(j?.mods) ? j.mods : [] };
+    } catch (err) {
+      lastErr = String(err?.message || err);
+    }
   }
+  return { ok: false, error: lastErr || 'network error' };
 });
 
 ipcMain.handle('mods:import-url', async (_e, url) => {
