@@ -415,7 +415,7 @@ ipcMain.handle('mods:import', async () => {
 
 /* ---------- Modhub: manifest + pobieranie paczek z URL ---------- */
 
-const MODHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/kaitowicz/bluetube/main/modhub/manifest.json';
+const MODHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/kaitowicz/bluetube-mods/main/manifest.json';
 
 ipcMain.handle('mods:hub', async () => {
   try {
