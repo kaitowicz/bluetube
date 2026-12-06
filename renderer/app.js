@@ -596,8 +596,9 @@ async function renderSettings() {
     const items = current && !list.some((o) => o.id === current) ? [...list, { id: current, name: current }] : list;
     return items.map((o) => `<option value="${safe(o.id)}" ${o.id === current ? 'selected' : ''}>${safe(modLabel(o))}</option>`).join('');
   };
+  const langMods = mods.filter((m) => m.kind === 'lang');
   const modRows = mods.length
-    ? mods.map((m) => `<div class="set-row set-mod-row"><span>${safe(modLabel(m))}</span><span class="set-val">${safe(t(m.kind === 'anim' ? 'modsAnimKind' : m.kind === 'viz' ? 'modsVizKind' : m.kind === 'wtheme' ? 'modsWthemeKind' : 'modsThemeKind'))}</span>${m.priority === 1 ? `<button class="btn btn-ghost btn-sm set-mod-del" data-path="${safe(m.path)}">${safe(t('modsRemove'))}</button>` : `<span class="set-note">${safe(t('modsBuiltin'))}</span>`}</div>`).join('')
+    ? mods.map((m) => `<div class="set-row set-mod-row"><span>${safe(modLabel(m))}</span><span class="set-val">${safe(t({ anim: 'modsAnimKind', viz: 'modsVizKind', wtheme: 'modsWthemeKind', lang: 'modsLangKind' }[m.kind] || 'modsThemeKind'))}</span>${m.priority === 1 ? `<button class="btn btn-ghost btn-sm set-mod-del" data-path="${safe(m.path)}">${safe(t('modsRemove'))}</button>` : `<span class="set-note">${safe(t('modsBuiltin'))}</span>`}</div>`).join('')
     : `<p class="set-desc">${safe(t('modsEmpty'))}</p>`;
   content.innerHTML = `
     <div class="hero"><div><h1>${safe(t('nav_settings'))}</h1></div></div>
@@ -608,6 +609,8 @@ async function renderSettings() {
           <option value="auto" ${s.lang === 'auto' ? 'selected' : ''}>${safe(t('langAuto'))}</option>
           <option value="pl" ${s.lang === 'pl' ? 'selected' : ''}>Polski</option>
           <option value="en" ${s.lang === 'en' ? 'selected' : ''}>English</option>
+          ${langMods.map((m) => `<option value="${safe(m.id)}" ${s.lang === m.id ? 'selected' : ''}>${safe(m.name || m.id)}</option>`).join('')}
+          ${s.lang && !['auto', 'pl', 'en'].includes(s.lang) && !langMods.some((m) => m.id === s.lang) ? `<option value="${safe(s.lang)}" selected>${safe(s.lang)}</option>` : ''}
         </select>
       </section>
       <section class="set-card">
@@ -808,15 +811,31 @@ function renderSearchPrompt() {
   content.innerHTML = `<div class="empty">${safe(t('searchPrompt'))}</div>`;
 }
 
-function paintSearch(query, results) {
+const SEARCH_TABS = [
+  { id: '', label: 'searchAll' },
+  { id: 'songs', label: 'songs' },
+  { id: 'videos', label: 'videos' },
+  { id: 'albums', label: 'albums' },
+  { id: 'artists', label: 'artists' },
+  { id: 'playlists', label: 'playlists' },
+];
+
+function paintSearch(query, results, filter = '') {
   const songs = results.filter((r) => r.videoId);
   const others = results.filter((r) => !r.videoId);
+  const tabLabel = (id) => SEARCH_TABS.find((tb) => tb.id === id)?.label || 'playlistsArtists';
+  const rowsTitle = filter === 'videos' ? t('videos') : t('songs');
+  const cardsTitle = filter ? t(tabLabel(filter)) : t('playlistsArtists');
   content.innerHTML = `
     <div class="hero"><div><h1>${safe(t('resultsFor', { q: query }))}</h1><p>${safe(t('resultsStats', { s: songs.length, o: others.length }))}</p></div></div>
-    ${songs.length ? `<div class="section"><div class="section-head"><h2>${safe(t('songs'))}</h2></div><div class="row-list">${songs.map((s) => rowHtml(s, { playing: isCurrent(s) })).join('')}</div></div>` : ''}
-    ${others.length ? `<div class="section"><div class="section-head"><h2>${safe(t('playlistsArtists'))}</h2></div><div class="card-grid">${others.map(cardHtml).join('')}</div></div>` : ''}
+    <div class="chips">${SEARCH_TABS.map((tb) => `<button class="chip ${tb.id === filter ? 'active' : ''}" data-f="${tb.id}">${safe(t(tb.label))}</button>`).join('')}</div>
+    ${songs.length ? `<div class="section"><div class="section-head"><h2>${safe(rowsTitle)}</h2></div><div class="row-list">${songs.map((s) => rowHtml(s, { playing: isCurrent(s) })).join('')}</div></div>` : ''}
+    ${others.length ? `<div class="section"><div class="section-head"><h2>${safe(cardsTitle)}</h2></div><div class="card-grid">${others.map(cardHtml).join('')}</div></div>` : ''}
     ${!results.length ? `<div class="empty">${safe(t('nothingFound'))}</div>` : ''}
   `;
+  content.querySelectorAll('.chip').forEach((el) => {
+    el.onclick = () => { if (el.dataset.f !== filter) renderSearch(query, el.dataset.f); };
+  });
   bindQueueRows(songs);
   content.querySelectorAll('.card-grid [data-item]').forEach((el) => {
     el.onclick = () => {
@@ -827,14 +846,14 @@ function paintSearch(query, results) {
   });
 }
 
-async function renderSearch(query) {
-  const key = `search:${query.toLowerCase()}`;
+async function renderSearch(query, filter = '') {
+  const key = `search:${query.toLowerCase()}:${filter}`;
   const hit = cacheFresh(key, VIEW_TTL.search);
-  if (hit) paintSearch(query, hit);
+  if (hit) paintSearch(query, hit, filter);
   try {
-    const results = await ytmusic.search(query, { limit: 40 });
+    const results = await ytmusic.search(query, filter ? { filter, limit: 50 } : { limit: 40 });
     cacheWrite(key, results);
-    if (activeView === 'search') paintSearch(query, results);
+    if (activeView === 'search') paintSearch(query, results, filter);
   } catch (err) {
     if (!hit) throw err;
   }
@@ -1833,6 +1852,7 @@ const persistState = () => {
     localStorage.setItem(STORE_KEY, JSON.stringify({
       queue: state.queue.map((t) => ({
         videoId: t.videoId, title: t.title, artist: artistOf(t),
+        artistId: t.artistId || t.channelId || '', type: t.type || '',
         thumbnail: thumb(t), duration: durOf(t), liked: !!t.liked, localUrl: t.localUrl,
       })),
       index: state.index,
@@ -1849,7 +1869,7 @@ async function restoreLast() {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return false;
     const saved = JSON.parse(raw);
-    const q = (saved.queue || []).filter((t) => t?.videoId);
+    const q = (saved.queue || []).filter((t) => t?.videoId || t?.localUrl);
     if (!q.length) return false;
     state.queue = q;
     state.index = Math.min(Math.max(0, saved.index || 0), q.length - 1);
@@ -2096,12 +2116,32 @@ window.addEventListener('resize', applyAutoScale);
 applyAutoScale();
 
 /* init */
+// paczka językowa wybrana w Ustawieniach -> pobierz plik moda do localStorage
+// (i18n czyta stamtąd przy starcie); zmiana treści = jeden reload
+async function ensureLangPack() {
+  const code = window.getSettings?.().lang;
+  if (!code || ['auto', 'pl', 'en'].includes(code)) return;
+  try {
+    const mods = (await ytmusic.mods?.list?.()) || [];
+    const pack = mods.find((m) => m.kind === 'lang' && m.id === code);
+    if (!pack) { window.saveSettings({ lang: 'auto' }); return; }
+    const raw = await ytmusic.mods.read(pack.path);
+    if (!raw) return;
+    if (localStorage.getItem(`bluetube:lang:${code}`) !== raw) {
+      localStorage.setItem(`bluetube:lang:${code}`, raw);
+      location.reload();
+    }
+  } catch (_) {}
+}
+
 (async () => {
   // nowy/usunięty mod -> przeładuj rejestry fx.js na żywo, bez reloadu okna
   ytmusic.mods?.onChanged?.(() => {
     window.__fxReloadMods?.();
     if (activeView === 'settings') renderSettings();
+    ensureLangPack();
   });
+  await ensureLangPack();
   const accountBox = $('#accountBox');
   accountBox?.classList.add('loading');
   $('#accountStatus').textContent = t('loadingAccount');

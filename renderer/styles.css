@@ -239,6 +239,20 @@ body::after{
 .section-head .see-all{margin-left:auto;color:var(--blue-2);font-size:13px;font-weight:600;cursor:pointer}
 .section-head .see-all:hover{text-decoration:underline;text-shadow:0 0 12px rgba(56,189,248,.6)}
 
+/* Search filter chips */
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 22px}
+.chip{
+  padding:7px 16px;border-radius:999px;font-size:13px;font-weight:600;cursor:pointer;
+  color:var(--muted);background:rgba(255,255,255,.03);border:1px solid var(--line);
+  transition:.15s;
+}
+.chip:hover{color:var(--text);border-color:rgba(87,182,255,.5)}
+.chip.active{
+  color:#fff;border-color:transparent;
+  background:linear-gradient(135deg,var(--blue),#1d4ed8);
+  box-shadow:0 4px 16px rgba(47,143,255,.35);
+}
+
 /* Cards */
 .card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:18px}
 .card{

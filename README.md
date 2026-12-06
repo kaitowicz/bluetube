@@ -13,14 +13,14 @@ Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie.
 ## Funkcje
 
 - Home, wyszukiwarka z podpowiedziami, playlisty, polubione utwory i historia z YouTube Music
-- Albumy, playlisty i radio generowane przez YouTube Music
+- Albumy, playlisty i **radio generowane przez YouTube Music** — w tym „Odtwórz radio” prosto z utworu
 - Strony artystów i kanałów z dyskografią i podobnymi artystami
 - Odtwarzanie audio przez yt-dlp (bez osadzania wideo)
 - **Pobieranie utworów do MP3** — wbudowane, bez dodatkowych narzędzi
 - Zakładka **Pobrane** — odtwarzanie zapisanych plików MP3, usuwanie, otwieranie folderu
 - Kolejka z odtwarzaniem, losowością, powtarzaniem, usuwaniem i zmianą kolejności (drag & drop)
 - **Multiselect w kolejce** — zbiorcze akcje na wielu utworach naraz
-- **Eksport i import playlist jako JSON** — przenieś kolekcje między komputerami
+- **Eksport i import playlist jako JSON** — przenieś kolekcje między komputerami; format JSON pozwala też tworzyć playlisty zewnętrznymi narzędziami (np. AI generuje listę utworów, a Ty importujesz ją do swojego konta YouTube Music)
 - Pasek postępu z przewijaniem, głośność, wyciszenie
 - Logowanie Google/YouTube Music w oknie przeglądarki
 - Obsługa klawiszy multimedialnych i Bluetooth (Media Session)

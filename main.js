@@ -275,11 +275,11 @@ const MOD_DIRS = [
 const scanMods = () => {
   const found = new Map(); // "kind:id" -> entry (późniejszy root nadpisuje)
   for (const { root, priority } of MOD_DIRS) {
-    for (const [dir, kind] of [['themes', 'theme'], ['anims', 'anim'], ['vizs', 'viz'], ['wthemes', 'wtheme']]) {
+    for (const [dir, kind] of [['themes', 'theme'], ['anims', 'anim'], ['vizs', 'viz'], ['wthemes', 'wtheme'], ['langs', 'lang']]) {
       const abs = path.join(root, dir);
       let files = [];
       try { files = fs.readdirSync(abs); } catch (_) { continue; }
-      const wantExt = { theme: '.json', anim: '.js', viz: '.js', wtheme: '.css' }[kind];
+      const wantExt = { theme: '.json', anim: '.js', viz: '.js', wtheme: '.css', lang: '.json' }[kind];
       for (const f of files) {
         const ext = path.extname(f).toLowerCase();
         if (ext !== wantExt) continue;
@@ -287,7 +287,7 @@ const scanMods = () => {
         if (!/^[\w-]+$/.test(id)) continue;
         const filePath = path.join(abs, f);
         let name = id;
-        if (kind === 'theme') {
+        if (kind === 'theme' || kind === 'lang') {
           try { name = JSON.parse(fs.readFileSync(filePath, 'utf8')).name || id; } catch (_) {}
         } else if (kind === 'wtheme') {
           // nazwa z opcjonalnego markera /* name: ... */ na początku pliku
@@ -324,7 +324,7 @@ const unzipTo = async (zipPath, destDir) => {
   ]);
 };
 
-const collectModFiles = (dir, out = { themes: [], anims: [], vizs: [], wthemes: [] }) => {
+const collectModFiles = (dir, out = { themes: [], anims: [], vizs: [], wthemes: [], langs: [] }) => {
   let entries = [];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return out; }
   for (const e of entries) {
@@ -334,6 +334,7 @@ const collectModFiles = (dir, out = { themes: [], anims: [], vizs: [], wthemes: 
     else if (e.isFile() && /(^|[\\/])anims[\\/][^\\/]+\.js$/i.test(p)) out.anims.push(p);
     else if (e.isFile() && /(^|[\\/])vizs[\\/][^\\/]+\.js$/i.test(p)) out.vizs.push(p);
     else if (e.isFile() && /(^|[\\/])wthemes[\\/][^\\/]+\.css$/i.test(p)) out.wthemes.push(p);
+    else if (e.isFile() && /(^|[\\/])langs[\\/][^\\/]+\.json$/i.test(p)) out.langs.push(p);
   }
   return out;
 };
@@ -347,7 +348,7 @@ ipcMain.handle('mods:import', async () => {
   });
   if (canceled || !filePaths.length) return { ok: false, canceled: true };
 
-  const result = { ok: true, themes: 0, anims: 0, vizs: 0, wthemes: 0, errors: [] };
+  const result = { ok: true, themes: 0, anims: 0, vizs: 0, wthemes: 0, langs: 0, errors: [] };
   const tmp = path.join(os.tmpdir(), `bluetube-mods-${Date.now()}`);
   try {
     await unzipTo(filePaths[0], tmp);
@@ -371,6 +372,10 @@ ipcMain.handle('mods:import', async () => {
           else if (kind === 'anim' && !srcText.includes('drawMod_')) throw new Error('brak drawMod_');
           else if (kind === 'viz' && !srcText.includes('drawViz_')) throw new Error('brak drawViz_');
           else if (kind === 'wtheme' && !srcText.includes('data-theme')) throw new Error('brak data-theme');
+          else if (kind === 'lang') {
+            const j = JSON.parse(srcText);
+            if (!j || typeof j.strings !== 'object' || !j.strings) throw new Error('brak obiektu strings');
+          }
           fs.copyFileSync(src, dest);
           result[dirName]++;
         } catch (err) {
@@ -382,7 +387,8 @@ ipcMain.handle('mods:import', async () => {
     install('anim', 'anims', files.anims);
     install('viz', 'vizs', files.vizs);
     install('wtheme', 'wthemes', files.wthemes);
-    if (!result.themes && !result.anims && !result.vizs && !result.wthemes) result.ok = false;
+    install('lang', 'langs', files.langs);
+    if (!result.themes && !result.anims && !result.vizs && !result.wthemes && !result.langs) result.ok = false;
   } catch (err) {
     result.ok = false;
     result.errors.push(err.message || String(err));
@@ -491,7 +497,7 @@ const checkVersionStatus = async () => {
 const flatten = (items = [], result = []) => {
   for (const item of items) {
     if (item && typeof item === 'object') {
-      if (!Array.isArray(item) && item.title) result.push(item);
+      if (!Array.isArray(item) && (item.title || item.artist)) result.push(item);
       if (Array.isArray(item.items)) flatten(item.items, result);
       if (Array.isArray(item.contents)) flatten(item.contents, result);
       if (item.thumbnail && !item.thumbnails && !result.includes(item)) result.push(item);
@@ -503,10 +509,10 @@ const flatten = (items = [], result = []) => {
 const simplify = (item = {}) => ({
   id: item.videoId || item.browseId || item.playlistId || item.channelId || '',
   type: item.resultType || item.item_type || (item.videoId ? 'video' : item.playlistId ? 'playlist' : item.channelId ? 'artist' : 'item'),
-  title: item.title || 'Bez tytułu',
+  title: item.title || item.artist || 'Bez tytułu',
   artist: item.artists?.[0]?.name || item.author?.name || item.author || item.album?.name || '',
   artistId: item.artists?.[0]?.id || item.author?.id || '',
-  duration: item.length || item.duration_seconds ? `${Math.floor((item.duration_seconds || 0) / 60)}:${String((item.duration_seconds || 0) % 60).padStart(2, '0')}` : item.length || '',
+  duration: item.length || item.duration || (item.duration_seconds ? `${Math.floor(item.duration_seconds / 60)}:${String(Math.floor(item.duration_seconds) % 60).padStart(2, '0')}` : ''),
   thumbnail: item.thumbnail?.[0]?.url || item.thumbnails?.[0]?.url || '',
   thumbnails: item.thumbnails || item.thumbnail || [],
   views: item.views || '',
@@ -548,7 +554,11 @@ ipcMain.handle('yt:home', () => safeCall(async () => {
     .map((s) => ({ title: s?.title || '', items: flatten([s]).filter((i) => i !== s).map(simplify).filter((i) => i.id) }))
     .filter((s) => s.items.length);
 }));
-ipcMain.handle('yt:search', (_e, query) => safeCall(async () => (await client()).search(query, { limit: 30 }).then(flatten).then((items) => items.map(simplify))));
+const SEARCH_FILTERS = new Set(['songs', 'videos', 'albums', 'artists', 'playlists', 'community_playlists', 'featured_playlists', 'profiles', 'podcasts', 'episodes']);
+ipcMain.handle('yt:search', (_e, query, options = {}) => safeCall(async () => (await client()).search(query, {
+  limit: Math.min(50, Math.max(1, Number(options.limit) || 30)),
+  ...(SEARCH_FILTERS.has(options.filter) ? { filter: options.filter } : {}),
+}).then(flatten).then((items) => items.map(simplify))));
 ipcMain.handle('yt:playlists', () => safeCall(async () => (await client()).getLibraryPlaylists({ limit: 30 }).then((items) => items.map(simplify))));
 ipcMain.handle('yt:playlist', (_e, id) => safeCall(async () => (await client()).getPlaylist(id, { limit: 200 }).then((p) => ({ ...simplify(p), tracks: (p.tracks || []).map(simplify) }))));
 ipcMain.handle('yt:album', (_e, id) => safeCall(async () => {
