@@ -93,7 +93,9 @@
         <strong id="title" data-i18n="chooseMusic">Wybierz muzykę</strong>
         <small id="artist" data-i18n="libraryAwaits">Twoja biblioteka czeka</small>
       </div>
-      <button id="likeBtn" class="icon-btn small" data-i18n-title="like" title="Polub">♡</button>
+      <button id="likeBtn" class="icon-btn small" data-i18n-title="like" title="Polub"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg></button>
+      <button id="dislikeBtn" class="icon-btn small" data-i18n-title="dislike" title="Nie lubię"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4.31v9.38a2.31 2.31 0 0 1-2.33 2.31H17"/></svg></button>
+      <button id="trackMenuBtn" class="icon-btn small" data-i18n-title="more" title="Więcej">⋯</button>
     </div>
 
     <div class="player-center">
@@ -116,7 +118,7 @@
     <div class="player-right">
       <button id="miniBtn" class="icon-btn" data-i18n-title="miniPlayer" title="Mini player"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><rect x="11" y="11" width="8" height="7" rx="1.5" fill="currentColor" stroke="none" opacity=".9"/><path d="M13.2 12.6v3.8l3.2-1.9z" fill="#fff" stroke="none"/></svg></button>
       <button id="lyricsBtn" class="icon-btn" data-i18n-title="songLyrics" title="Tekst piosenki">¶</button>
-      <button id="muteBtn" class="icon-btn" data-i18n-title="mute" title="Wycisz">🔊</button>
+      <button id="muteBtn" class="icon-btn" data-i18n-title="mute" title="Wycisz"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path class="vol-waves" d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path class="vol-waves" d="M19.07 4.93a10 10 0 0 1 0 14.14"/><line class="vol-x" x1="23" y1="9" x2="17" y2="15" style="display:none"/><line class="vol-x" x1="17" y1="9" x2="23" y2="15" style="display:none"/></svg></button>
       <input id="volume" type="range" min="0" max="100" value="80" />
     </div>
 
@@ -160,6 +162,49 @@
       </div>
       <div class="modal-actions">
         <button id="playlistCancel" class="btn btn-ghost" data-i18n="cancel">Anuluj</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="editPlaylistModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box modal-wide">
+      <h3 data-i18n="editPlaylist">Edytuj playlistę</h3>
+      <div class="set-card" style="background:transparent;border:none;padding:0">
+        <div class="set-row" style="flex-direction:column;align-items:stretch;gap:6px">
+          <label for="epTitle" data-i18n="playlistName">Nazwa playlisty</label>
+          <input id="epTitle" class="set-input" type="text" autocomplete="off" maxlength="150" />
+        </div>
+        <div class="set-row" style="flex-direction:column;align-items:stretch;gap:6px;margin-top:14px">
+          <label for="epDesc" data-i18n="playlistDesc">Opis</label>
+          <textarea id="epDesc" class="set-input ep-desc" rows="3" maxlength="5000"></textarea>
+        </div>
+        <div class="set-row" style="flex-direction:column;align-items:stretch;gap:6px;margin-top:14px">
+          <label for="epPrivacy" data-i18n="playlistPrivacy">Prywatność</label>
+          <select id="epPrivacy" class="set-input">
+            <option value="PRIVATE" data-i18n="privacyPrivate">Prywatna</option>
+            <option value="UNLISTED" data-i18n="privacyUnlisted">Niepubliczna (z linkiem)</option>
+            <option value="PUBLIC" data-i18n="privacyPublic">Publiczna</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-actions" style="justify-content:space-between">
+        <button id="epDelete" class="btn btn-danger btn-sm" data-i18n="deletePlaylist">Usuń playlistę</button>
+        <span>
+          <button id="epCancel" class="btn btn-ghost" data-i18n="cancel">Anuluj</button>
+          <button id="epSave" class="btn btn-primary" data-i18n="save">Zapisz</button>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div id="modHubModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box modal-wide">
+      <h3 data-i18n="modsHub">Modhub</h3>
+      <div id="modHubList" class="modhub-list"><div class="empty" data-i18n="loading">Ładowanie…</div></div>
+      <div class="modal-actions">
+        <button id="modHubClose" class="btn btn-ghost" data-i18n="close">Zamknij</button>
       </div>
     </div>
   </div>

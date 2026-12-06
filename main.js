@@ -275,11 +275,11 @@ const MOD_DIRS = [
 const scanMods = () => {
   const found = new Map(); // "kind:id" -> entry (późniejszy root nadpisuje)
   for (const { root, priority } of MOD_DIRS) {
-    for (const [dir, kind] of [['themes', 'theme'], ['anims', 'anim'], ['vizs', 'viz'], ['wthemes', 'wtheme'], ['langs', 'lang']]) {
+    for (const [dir, kind] of [['themes', 'theme'], ['anims', 'anim'], ['vizs', 'viz'], ['wthemes', 'wtheme'], ['qthemes', 'qtheme'], ['pthemes', 'ptheme'], ['cthemes', 'ctheme'], ['langs', 'lang']]) {
       const abs = path.join(root, dir);
       let files = [];
       try { files = fs.readdirSync(abs); } catch (_) { continue; }
-      const wantExt = { theme: '.json', anim: '.js', viz: '.js', wtheme: '.css', lang: '.json' }[kind];
+      const wantExt = { theme: '.json', anim: '.js', viz: '.js', wtheme: '.css', qtheme: '.css', ptheme: '.css', ctheme: '.json', lang: '.json' }[kind];
       for (const f of files) {
         const ext = path.extname(f).toLowerCase();
         if (ext !== wantExt) continue;
@@ -287,9 +287,9 @@ const scanMods = () => {
         if (!/^[\w-]+$/.test(id)) continue;
         const filePath = path.join(abs, f);
         let name = id;
-        if (kind === 'theme' || kind === 'lang') {
+        if (kind === 'theme' || kind === 'lang' || kind === 'ctheme') {
           try { name = JSON.parse(fs.readFileSync(filePath, 'utf8')).name || id; } catch (_) {}
-        } else if (kind === 'wtheme') {
+        } else if (kind === 'wtheme' || kind === 'qtheme' || kind === 'ptheme') {
           // nazwa z opcjonalnego markera /* name: ... */ na początku pliku
           try {
             name = fs.readFileSync(filePath, 'utf8').slice(0, 400).match(/\/\*\s*name\s*:\s*([^*]+?)\s*\*\//)?.[1]?.trim() || id;
@@ -324,7 +324,7 @@ const unzipTo = async (zipPath, destDir) => {
   ]);
 };
 
-const collectModFiles = (dir, out = { themes: [], anims: [], vizs: [], wthemes: [], langs: [] }) => {
+const collectModFiles = (dir, out = { themes: [], anims: [], vizs: [], wthemes: [], qthemes: [], pthemes: [], cthemes: [], langs: [] }) => {
   let entries = [];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return out; }
   for (const e of entries) {
@@ -334,24 +334,19 @@ const collectModFiles = (dir, out = { themes: [], anims: [], vizs: [], wthemes: 
     else if (e.isFile() && /(^|[\\/])anims[\\/][^\\/]+\.js$/i.test(p)) out.anims.push(p);
     else if (e.isFile() && /(^|[\\/])vizs[\\/][^\\/]+\.js$/i.test(p)) out.vizs.push(p);
     else if (e.isFile() && /(^|[\\/])wthemes[\\/][^\\/]+\.css$/i.test(p)) out.wthemes.push(p);
+    else if (e.isFile() && /(^|[\\/])qthemes[\\/][^\\/]+\.css$/i.test(p)) out.qthemes.push(p);
+    else if (e.isFile() && /(^|[\\/])pthemes[\\/][^\\/]+\.css$/i.test(p)) out.pthemes.push(p);
+    else if (e.isFile() && /(^|[\\/])cthemes[\\/][^\\/]+\.json$/i.test(p)) out.cthemes.push(p);
     else if (e.isFile() && /(^|[\\/])langs[\\/][^\\/]+\.json$/i.test(p)) out.langs.push(p);
   }
   return out;
 };
 
-ipcMain.handle('mods:import', async () => {
-  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
-    title: 'Importuj paczke modów (.zip)',
-    filters: [{ name: 'Zip', extensions: ['zip'] }],
-    properties: ['openFile'],
-  });
-  if (canceled || !filePaths.length) return { ok: false, canceled: true };
-
-  const result = { ok: true, themes: 0, anims: 0, vizs: 0, wthemes: 0, langs: 0, errors: [] };
+const importModZip = async (zipPath) => {
+  const result = { ok: true, themes: 0, anims: 0, vizs: 0, wthemes: 0, qthemes: 0, pthemes: 0, cthemes: 0, langs: 0, errors: [] };
   const tmp = path.join(os.tmpdir(), `bluetube-mods-${Date.now()}`);
   try {
-    await unzipTo(filePaths[0], tmp);
+    await unzipTo(zipPath, tmp);
     const files = collectModFiles(tmp);
     // manifest.toml — opcjonalne metadane paczki (name/version)
     try {
@@ -372,6 +367,11 @@ ipcMain.handle('mods:import', async () => {
           else if (kind === 'anim' && !srcText.includes('drawMod_')) throw new Error('brak drawMod_');
           else if (kind === 'viz' && !srcText.includes('drawViz_')) throw new Error('brak drawViz_');
           else if (kind === 'wtheme' && !srcText.includes('data-theme')) throw new Error('brak data-theme');
+          else if ((kind === 'qtheme' || kind === 'ptheme') && !srcText.includes('{')) throw new Error('brak reguł CSS');
+          else if (kind === 'ctheme') {
+            const j = JSON.parse(srcText);
+            if (!/^#[0-9a-f]{6}$/i.test(j.accent || '')) throw new Error('brak pola accent (#rrggbb)');
+          }
           else if (kind === 'lang') {
             const j = JSON.parse(srcText);
             if (!j || typeof j.strings !== 'object' || !j.strings) throw new Error('brak obiektu strings');
@@ -387,8 +387,11 @@ ipcMain.handle('mods:import', async () => {
     install('anim', 'anims', files.anims);
     install('viz', 'vizs', files.vizs);
     install('wtheme', 'wthemes', files.wthemes);
+    install('qtheme', 'qthemes', files.qthemes);
+    install('ptheme', 'pthemes', files.pthemes);
+    install('ctheme', 'cthemes', files.cthemes);
     install('lang', 'langs', files.langs);
-    if (!result.themes && !result.anims && !result.vizs && !result.wthemes && !result.langs) result.ok = false;
+    if (!result.themes && !result.anims && !result.vizs && !result.wthemes && !result.qthemes && !result.pthemes && !result.cthemes && !result.langs) result.ok = false;
   } catch (err) {
     result.ok = false;
     result.errors.push(err.message || String(err));
@@ -397,6 +400,49 @@ ipcMain.handle('mods:import', async () => {
   }
   if (result.ok) sendToMain('mods:changed');
   return result;
+};
+
+ipcMain.handle('mods:import', async () => {
+  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Importuj paczke modów (.zip)',
+    filters: [{ name: 'Zip', extensions: ['zip'] }],
+    properties: ['openFile'],
+  });
+  if (canceled || !filePaths.length) return { ok: false, canceled: true };
+  return importModZip(filePaths[0]);
+});
+
+/* ---------- Modhub: manifest + pobieranie paczek z URL ---------- */
+
+const MODHUB_MANIFEST_URL = 'https://raw.githubusercontent.com/kaitowicz/bluetube/main/modhub/manifest.json';
+
+ipcMain.handle('mods:hub', async () => {
+  try {
+    const res = await net.fetch(MODHUB_MANIFEST_URL, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const j = await res.json();
+    return { ok: true, mods: Array.isArray(j?.mods) ? j.mods : [] };
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err) };
+  }
+});
+
+ipcMain.handle('mods:import-url', async (_e, url) => {
+  let u;
+  try { u = new URL(String(url || '')); } catch (_) { return { ok: false, error: 'nieprawidłowy URL' }; }
+  if (!/^https?:$/.test(u.protocol)) return { ok: false, error: 'dozwolone tylko http(s)' };
+  const tmpZip = path.join(os.tmpdir(), `bluetube-mod-${Date.now()}-${Math.random().toString(36).slice(2)}.zip`);
+  try {
+    const res = await net.fetch(u.href, { signal: AbortSignal.timeout(30000) });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    fs.writeFileSync(tmpZip, Buffer.from(await res.arrayBuffer()));
+    return await importModZip(tmpZip);
+  } catch (err) {
+    return { ok: false, error: String(err?.message || err) };
+  } finally {
+    fs.rmSync(tmpZip, { force: true });
+  }
 });
 
 // usuwanie tylko z userData/mods — wbudowane mods/ są nietykalne
@@ -520,6 +566,11 @@ const simplify = (item = {}) => ({
   playlistId: item.playlistId || item.browseId || '',
   channelId: item.channelId || '',
   liked: item.likeStatus === 'LIKE' || !!item.liked,
+  disliked: item.likeStatus === 'DISLIKE' || !!item.disliked,
+  setVideoId: item.setVideoId || '',
+  owned: !!item.owned,
+  privacy: item.privacy || '',
+  description: item.description || '',
 });
 
 app.whenReady().then(async () => {
@@ -664,6 +715,27 @@ ipcMain.handle('yt:add-to-playlist', (_e, playlistId, videoIds) => safeCall(asyn
 ipcMain.handle('yt:create-playlist', (_e, title) => safeCall(async () => {
   const res = await (await client()).createPlaylist(title, '', { privacyStatus: 'PRIVATE' });
   return typeof res === 'string' ? res : (res?.playlistId || res?.id || res?.browseId || '');
+}));
+ipcMain.handle('yt:edit-playlist', (_e, playlistId, patch = {}) => safeCall(async () => {
+  const opts = {};
+  if (patch.title != null) opts.title = String(patch.title).trim().slice(0, 150);
+  if (patch.description != null) opts.description = String(patch.description).slice(0, 5000);
+  if (['PUBLIC', 'PRIVATE', 'UNLISTED'].includes(patch.privacyStatus)) opts.privacyStatus = patch.privacyStatus;
+  if (!Object.keys(opts).length) return 'STATUS_SUCCEEDED';
+  const res = await (await client()).editPlaylist(playlistId, opts);
+  return res?.status || res;
+}));
+ipcMain.handle('yt:delete-playlist', (_e, playlistId) => safeCall(async () => {
+  const res = await (await client()).deletePlaylist(playlistId);
+  return res?.status || res;
+}));
+ipcMain.handle('yt:playlist-remove', (_e, playlistId, items) => safeCall(async () => {
+  const videos = (Array.isArray(items) ? items : [])
+    .map((i) => ({ videoId: i?.videoId || null, setVideoId: i?.setVideoId || null }))
+    .filter((v) => v.videoId && v.setVideoId);
+  if (!videos.length) return 'STATUS_SUCCEEDED';
+  const res = await (await client()).removePlaylistItems(playlistId, videos);
+  return res?.status || res;
 }));
 
 /* ---------- Playlisty: eksport/import JSON ---------- */
