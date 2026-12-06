@@ -14,6 +14,10 @@ Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie.
 
 - Home, wyszukiwarka z podpowiedziami, playlisty, polubione utwory i historia z YouTube Music
 - Albumy, playlisty i **radio generowane przez YouTube Music** — w tym „Odtwórz radio” prosto z utworu
+- **Edycja playlist na koncie** — zmiana nazwy, opisu i prywatności, usuwanie utworów i całych playlist
+- **Oceny polub/dyslajk** na odtwarzanym utworze, zsynchronizowane z kontem YouTube Music
+- **Menu kontekstowe (⋯) w odtwarzaczu** — udostępnij, radio, dodaj do playlisty, pobierz MP3
+- **Filtry w wynikach wyszukiwania** — zakładki Wszystko / Utwory / Wideo / Albumy / Artyści / Playlisty
 - Strony artystów i kanałów z dyskografią i podobnymi artystami
 - Odtwarzanie audio przez yt-dlp (bez osadzania wideo)
 - **Pobieranie utworów do MP3** — wbudowane, bez dodatkowych narzędzi
@@ -26,7 +30,7 @@ Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie.
 - Obsługa klawiszy multimedialnych i Bluetooth (Media Session)
 - Teksty piosenek z podświetlaniem linii
 - Animowane tło i wizualizer z wyborem stylu i regulacją czułości
-- **System modów** — motywy tła, animacje, style wizualizera i motywy widgetu OBS jako paczki do pobrania
+- **System modów + Modhub** — motywy tła, animacje, style wizualizera, motywy widgetu OBS, **kolejki, playera i akcentu koloru** oraz paczki językowe; przeglądanie i pobieranie paczek prosto z aplikacji (Ustawienia → Wygląd → Przeglądaj mody)
 - **Widget Now Playing dla OBS** — przezroczysta nakładka na stream z motywami (Szkło, Neon, Liquid Glass…)
 - Pamięć ostatniego utworu, cache zakładek i szybkie wznawianie po restarcie
 - Discord Rich Presence — pokazuje aktualnie odtwarzany utwór

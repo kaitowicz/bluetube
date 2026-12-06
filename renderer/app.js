@@ -289,14 +289,14 @@ function bindItems() {
   });
 }
 
-function bindQueueRows(tracks, root = content) {
+function bindQueueRows(tracks, root = content, plCtx = null) {
   root.querySelectorAll('.row').forEach((el) => {
     el.onclick = (e) => {
       const art = e.target.closest('.artist-link');
       if (art) { openItem({ channelId: art.dataset.artist, title: art.textContent }); return; }
       const item = JSON.parse(decodeURIComponent(el.dataset.item));
       if (e.target.closest('.row-add')) { addToQueue(item); return; }
-      if (e.target.closest('.row-more')) { openTrackMenu(item, undefined, undefined, e.target.closest('.row-more')); return; }
+      if (e.target.closest('.row-more')) { openTrackMenu(item, undefined, undefined, e.target.closest('.row-more'), plCtx); return; }
       flashEl(el);
       const idx = tracks.findIndex((t) => (t.videoId || '') === (item.videoId || ''));
       playQueue(tracks, idx < 0 ? 0 : idx);
@@ -305,7 +305,7 @@ function bindQueueRows(tracks, root = content) {
       const item = JSON.parse(decodeURIComponent(el.dataset.item));
       if (!item?.videoId) return;
       e.preventDefault();
-      openTrackMenu(item, e.clientX, e.clientY);
+      openTrackMenu(item, e.clientX, e.clientY, undefined, plCtx);
     };
   });
 }
@@ -588,6 +588,9 @@ async function renderSettings() {
   const animMods = mods.filter((m) => m.kind === 'anim');
   const themeMods = mods.filter((m) => m.kind === 'theme');
   const vizMods = mods.filter((m) => m.kind === 'viz');
+  const qthemeMods = mods.filter((m) => m.kind === 'qtheme');
+  const pthemeMods = mods.filter((m) => m.kind === 'ptheme');
+  const cthemeMods = mods.filter((m) => m.kind === 'ctheme');
   const styleList = animMods.length ? animMods : Object.keys(BUILTIN_STYLE_KEYS).map((id) => ({ kind: 'anim', id, name: t(BUILTIN_STYLE_KEYS[id]) }));
   const themeList = themeMods.length ? themeMods : Object.keys(BUILTIN_THEME_KEYS).map((id) => ({ kind: 'theme', id, name: t(BUILTIN_THEME_KEYS[id]) }));
   const vizStyleList = vizMods.length ? vizMods : Object.keys(BUILTIN_VIZ_KEYS).map((id) => ({ kind: 'viz', id, name: t(BUILTIN_VIZ_KEYS[id]) }));
@@ -598,7 +601,7 @@ async function renderSettings() {
   };
   const langMods = mods.filter((m) => m.kind === 'lang');
   const modRows = mods.length
-    ? mods.map((m) => `<div class="set-row set-mod-row"><span>${safe(modLabel(m))}</span><span class="set-val">${safe(t({ anim: 'modsAnimKind', viz: 'modsVizKind', wtheme: 'modsWthemeKind', lang: 'modsLangKind' }[m.kind] || 'modsThemeKind'))}</span>${m.priority === 1 ? `<button class="btn btn-ghost btn-sm set-mod-del" data-path="${safe(m.path)}">${safe(t('modsRemove'))}</button>` : `<span class="set-note">${safe(t('modsBuiltin'))}</span>`}</div>`).join('')
+    ? mods.map((m) => `<div class="set-row set-mod-row"><span>${safe(modLabel(m))}</span><span class="set-val">${safe(t({ anim: 'modsAnimKind', viz: 'modsVizKind', wtheme: 'modsWthemeKind', qtheme: 'modsQthemeKind', ptheme: 'modsPthemeKind', ctheme: 'modsCthemeKind', lang: 'modsLangKind' }[m.kind] || 'modsThemeKind'))}</span>${m.priority === 1 ? `<button class="btn btn-ghost btn-sm set-mod-del" data-path="${safe(m.path)}">${safe(t('modsRemove'))}</button>` : `<span class="set-note">${safe(t('modsBuiltin'))}</span>`}</div>`).join('')
     : `<p class="set-desc">${safe(t('modsEmpty'))}</p>`;
   content.innerHTML = `
     <div class="hero"><div><h1>${safe(t('nav_settings'))}</h1></div></div>
@@ -652,8 +655,30 @@ async function renderSettings() {
           <input id="setVizSens" class="set-range" type="range" min="50" max="200" step="5" value="${s.appearance.vizSensitivity ?? 100}" />
         </div>
         <label class="set-check" id="setCracksRow" style="display:${s.appearance.viz ? 'flex' : 'none'}"><input type="checkbox" id="setCracks" ${s.appearance.cracks ? 'checked' : ''} /> ${safe(t('setCracks'))}</label>
+        <div class="set-row"><label for="setQueueTheme">${safe(t('setQueueTheme'))}</label>
+          <select id="setQueueTheme" class="set-input">
+            <option value="">${safe(t('themeDefault'))}</option>
+            ${qthemeMods.map((o) => `<option value="${safe(o.id)}" ${o.id === (s.appearance.queueTheme || '') ? 'selected' : ''}>${safe(o.name || o.id)}</option>`).join('')}
+            ${s.appearance.queueTheme && !qthemeMods.some((o) => o.id === s.appearance.queueTheme) ? `<option value="${safe(s.appearance.queueTheme)}" selected>${safe(s.appearance.queueTheme)}</option>` : ''}
+          </select>
+        </div>
+        <div class="set-row"><label for="setPlayerTheme">${safe(t('setPlayerTheme'))}</label>
+          <select id="setPlayerTheme" class="set-input">
+            <option value="">${safe(t('themeDefault'))}</option>
+            ${pthemeMods.map((o) => `<option value="${safe(o.id)}" ${o.id === (s.appearance.playerTheme || '') ? 'selected' : ''}>${safe(o.name || o.id)}</option>`).join('')}
+            ${s.appearance.playerTheme && !pthemeMods.some((o) => o.id === s.appearance.playerTheme) ? `<option value="${safe(s.appearance.playerTheme)}" selected>${safe(s.appearance.playerTheme)}</option>` : ''}
+          </select>
+        </div>
+        <div class="set-row"><label for="setAccentTheme">${safe(t('setAccentTheme'))}</label>
+          <select id="setAccentTheme" class="set-input">
+            <option value="">${safe(t('themeDefault'))}</option>
+            ${cthemeMods.map((o) => `<option value="${safe(o.id)}" ${o.id === (s.appearance.accentTheme || '') ? 'selected' : ''}>${safe(o.name || o.id)}</option>`).join('')}
+            ${s.appearance.accentTheme && !cthemeMods.some((o) => o.id === s.appearance.accentTheme) ? `<option value="${safe(s.appearance.accentTheme)}" selected>${safe(s.appearance.accentTheme)}</option>` : ''}
+          </select>
+        </div>
         <div class="set-row set-actions" style="margin-top:14px">
           <button id="setModsImport" class="btn btn-primary btn-sm">${safe(t('modsImport'))}</button>
+          <button id="setModsHub" class="btn btn-ghost btn-sm">${safe(t('modsBrowse'))}</button>
           <button id="setModsFolder" class="btn btn-ghost btn-sm">${safe(t('modsOpenFolder'))}</button>
         </div>
         <div class="set-mod-list">${modRows}</div>
@@ -737,6 +762,22 @@ async function renderSettings() {
   };
   reloadOnChange('#setViz', 'viz');
   reloadOnChange('#setCracks', 'cracks');
+  // motywy kolejki i playera — CSS modów wstrzykiwany na żywo, bez reloadu
+  $('#setQueueTheme').onchange = (e) => {
+    window.saveSettings({ appearance: { queueTheme: e.target.value } });
+    refreshSkinMods();
+  };
+  $('#setPlayerTheme').onchange = (e) => {
+    window.saveSettings({ appearance: { playerTheme: e.target.value } });
+    refreshSkinMods();
+  };
+  $('#setAccentTheme').onchange = (e) => {
+    window.saveSettings({ appearance: { accentTheme: e.target.value } });
+    refreshAccentTheme();
+  };
+  enhanceSelect($('#setQueueTheme'));
+  enhanceSelect($('#setPlayerTheme'));
+  enhanceSelect($('#setAccentTheme'));
   enhanceSelect($('#setLang'));
   enhanceSelect($('#setBgStyle'));
   enhanceSelect($('#setBgTheme'));
@@ -755,6 +796,58 @@ async function renderSettings() {
     }
   };
   $('#setModsFolder').onclick = () => { ytmusic.mods?.openFolder?.(); };
+
+  // modhub — lista paczek z manifestu, pobieranie i import po kliknięciu
+  const modHubModal = $('#modHubModal');
+  const modHubList = $('#modHubList');
+  const closeModHub = () => modHubModal.classList.add('hidden');
+  $('#modHubClose').onclick = closeModHub;
+  modHubModal.querySelector('.modal-backdrop').onclick = closeModHub;
+  $('#setModsHub').onclick = async () => {
+    modHubModal.classList.remove('hidden');
+    modHubList.innerHTML = `<div class="empty">${safe(t('loading'))}</div>`;
+    let r;
+    try { r = await ytmusic.mods?.hub?.(); } catch (_) { r = null; }
+    if (!r?.ok) {
+      modHubList.innerHTML = `<div class="empty">${safe(t('modsHubFail'))}${r?.error ? ` — ${safe(r.error)}` : ''}</div>`;
+      return;
+    }
+    if (!r.mods.length) { modHubList.innerHTML = `<div class="empty">${safe(t('modsHubEmpty'))}</div>`; return; }
+    const kindLabel = (k) => t({ theme: 'modsThemeKind', anim: 'modsAnimKind', viz: 'modsVizKind', wtheme: 'modsWthemeKind', qtheme: 'modsQthemeKind', ptheme: 'modsPthemeKind', ctheme: 'modsCthemeKind', lang: 'modsLangKind' }[k] || 'modsThemeKind');
+    modHubList.innerHTML = r.mods.map((m, i) => `
+      <div class="modhub-item">
+        <div class="mh-info">
+          <div class="mh-name">${safe(m.name || m.id || `mod ${i + 1}`)}</div>
+          <div class="mh-meta"><span>${safe(kindLabel(m.kind))}</span>${m.version ? `<span>v${safe(m.version)}</span>` : ''}${m.size ? `<span>${safe(m.size)}</span>` : ''}</div>
+          ${m.desc ? `<div class="mh-desc">${safe(m.desc)}</div>` : ''}
+        </div>
+        <button class="btn btn-primary btn-sm mh-get" data-i="${i}">${safe(t('modsGet'))}</button>
+      </div>`).join('');
+    modHubList.querySelectorAll('.mh-get').forEach((btn) => {
+      btn.onclick = async () => {
+        const m = r.mods[Number(btn.dataset.i)];
+        if (!m?.url) { toast(t('modsHubFail')); return; }
+        btn.disabled = true;
+        btn.textContent = '…';
+        try {
+          const res = await ytmusic.mods.importUrl(m.url);
+          if (res?.ok) {
+            const n = res.themes + res.anims + (res.vizs || 0) + (res.wthemes || 0) + (res.qthemes || 0) + (res.pthemes || 0) + (res.cthemes || 0) + (res.langs || 0);
+            toast(`${t('modsImported')}: ${n}`);
+            renderSettings();
+          } else {
+            toast(res?.errors?.[0] ? `${t('modsBadFile')}: ${res.errors[0]}` : (res?.error || t('modsNothingFound')));
+            btn.disabled = false;
+            btn.textContent = t('modsGet');
+          }
+        } catch (err) {
+          toast(err.message || t('error'));
+          btn.disabled = false;
+          btn.textContent = t('modsGet');
+        }
+      };
+    });
+  };
   content.querySelectorAll('.set-mod-del').forEach((btn) => {
     btn.onclick = async () => {
       try {
@@ -889,6 +982,7 @@ async function openItem(item) {
               <button class="btn btn-primary" id="playAll">▶ ${safe(t('playAll'))}</button>
               <button class="btn btn-ghost" id="shuffleAll">⇄ ${safe(t('shuffleBtn'))}</button>
               ${isPlaylist ? `<button class="btn btn-ghost" id="exportJson">⇩ ${safe(t('exportJson'))}</button>` : ''}
+              ${isPlaylist && p.owned ? `<button class="btn btn-ghost" id="editPlaylistBtn">✎ ${safe(t('editPlaylist'))}</button>` : ''}
             </div>
           </div>
         </div>
@@ -909,7 +1003,9 @@ async function openItem(item) {
           toast(err.message || t('error'));
         }
       };
-      bindQueueRows(tracks);
+      const editBtn = $('#editPlaylistBtn');
+      if (editBtn) editBtn.onclick = () => openEditPlaylist(p, id);
+      bindQueueRows(tracks, content, isPlaylist && p.owned ? { playlistId: id } : null);
       return;
     }
     // artysta / inne -> szukaj podobnych
@@ -1287,14 +1383,14 @@ let volLevel = Math.min(1, Math.max(0, (window.getSettings?.().playback?.volume 
 function syncVolumeUI() {
   $('#volume').value = Math.round(volLevel * 100);
   $('#volume').style.setProperty('--val', `${$('#volume').value}%`);
-  $('#muteBtn').textContent = audio.muted ? '🔇' : '🔊';
+  $('#muteBtn').classList.toggle('muted', audio.muted);
 }
 $('#volume').oninput = (e) => {
   volLevel = e.target.value / 100;
   audio.volume = volLevel;
   e.target.style.setProperty('--val', `${e.target.value}%`);
   if (audio.muted && volLevel > 0) audio.muted = false;
-  $('#muteBtn').textContent = audio.muted ? '🔇' : '🔊';
+  syncVolumeUI();
 };
 syncVolumeUI();
 $('#muteBtn').onclick = () => {
@@ -1574,26 +1670,31 @@ $('#clearQueue').onclick = () => {
   state.queue = []; state.index = -1; state.current = null; renderQueue(); updateMediaSession(); syncDiscord(); syncNowPlaying();
 };
 
-/* like button — real rating via YouTube Music */
+/* like/dislike — real rating via YouTube Music (LIKE / DISLIKE / INDIFFERENT) */
 function updateLikeBtn() {
-  const liked = !!state.current?.liked;
-  $('#likeBtn').classList.toggle('active', liked);
-  $('#likeBtn').textContent = liked ? '♥' : '♡';
+  $('#likeBtn').classList.toggle('active', !!state.current?.liked);
+  $('#dislikeBtn').classList.toggle('active', !!state.current?.disliked);
 }
-$('#likeBtn').onclick = async () => {
+const rateCurrent = async (rating) => {
   const v = state.current?.videoId;
   if (!v) { toast(t('pickTrack')); return; }
   if (!state.loggedIn) { toast(t('loginToLike')); return; }
-  const next = !state.current.liked;
   try {
-    await ytmusic.rateSong(v, next ? 'LIKE' : 'INDIFFERENT');
+    await ytmusic.rateSong(v, rating);
     try { localStorage.removeItem(CACHE_PREFIX + 'liked'); } catch (_) {}
-    state.current.liked = next;
+    state.current.liked = rating === 'LIKE';
+    state.current.disliked = rating === 'DISLIKE';
     updateLikeBtn();
-    toast(next ? t('addedToLiked') : t('removedFromLiked'));
+    toast(rating === 'LIKE' ? t('addedToLiked') : rating === 'DISLIKE' ? t('dislikedTrack') : t('ratingCleared'));
   } catch (err) {
     toast(err.message || t('error'));
   }
+};
+$('#likeBtn').onclick = () => rateCurrent(state.current?.liked ? 'INDIFFERENT' : 'LIKE');
+$('#dislikeBtn').onclick = () => rateCurrent(state.current?.disliked ? 'INDIFFERENT' : 'DISLIKE');
+$('#trackMenuBtn').onclick = (e) => {
+  if (!state.current?.videoId) { toast(t('pickTrack')); return; }
+  openTrackMenu(state.current, undefined, undefined, e.currentTarget);
 };
 
 /* ---------- Track context menu: share / playlist / download ---------- */
@@ -1604,7 +1705,7 @@ function closeCtxMenu() {
   ctxMenu = null;
 }
 
-function openTrackMenu(item, x, y, anchor) {
+function openTrackMenu(item, x, y, anchor, plCtx = null) {
   if (!item?.videoId) return;
   closeCtxMenu();
   ctxMenu = document.createElement('div');
@@ -1625,6 +1726,10 @@ function openTrackMenu(item, x, y, anchor) {
     mk('⤓', 'download', () => downloadTrack(item, false)),
     mk('⇩', 'exportMp3', () => downloadTrack(item, true)),
   );
+  // kontekst playlisty — tylko własne playlisty z setVideoId da się edytować
+  if (plCtx?.playlistId && item.setVideoId) {
+    ctxMenu.append(mk('−', 'removeFromPlaylist', () => removeFromPlaylist(plCtx.playlistId, item)));
+  }
   document.body.appendChild(ctxMenu);
 
   const mw = ctxMenu.offsetWidth;
@@ -1644,7 +1749,7 @@ function openTrackMenu(item, x, y, anchor) {
 }
 
 document.addEventListener('click', (e) => {
-  if (ctxMenu && !e.target.closest('.ctx-menu') && !e.target.closest('.row-more')) closeCtxMenu();
+  if (ctxMenu && !e.target.closest('.ctx-menu') && !e.target.closest('.row-more') && !e.target.closest('#trackMenuBtn')) closeCtxMenu();
 });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCtxMenu(); });
 window.addEventListener('blur', closeCtxMenu);
@@ -1745,6 +1850,153 @@ $('#newPlaylistBtn').onclick = async () => {
     toast(err.message || t('error'));
   }
 };
+
+/* ---------- Motywy kolejki i playera (mody CSS: mods/qthemes, mods/pthemes) ---------- */
+const SKIN_MODS = [
+  { kind: 'qtheme', setting: 'queueTheme', styleId: 'mod-qtheme-css' },
+  { kind: 'ptheme', setting: 'playerTheme', styleId: 'mod-ptheme-css' },
+];
+async function refreshSkinMods() {
+  const a = window.getSettings?.().appearance || {};
+  let mods = null;
+  for (const { kind, setting, styleId } of SKIN_MODS) {
+    const want = a[setting];
+    let css = '';
+    if (want) {
+      try {
+        mods ||= (await ytmusic.mods?.list?.()) || [];
+        const m = mods.find((x) => x.kind === kind && x.id === want);
+        if (m) css = (await ytmusic.mods.read(m.path)) || '';
+      } catch (_) {}
+    }
+    let el = document.getElementById(styleId);
+    if (!css) { el?.remove(); continue; }
+    if (!el) { el = document.createElement('style'); el.id = styleId; document.head.appendChild(el); }
+    el.textContent = css;
+  }
+}
+
+/* ---------- Motyw akcentu (mody JSON: mods/cthemes) ---------- */
+const ACCENT_VARS = ['--accent', '--accent-rgb', '--accent-hi', '--accent-hi-rgb', '--accent2', '--accent2-rgb', '--blue', '--blue-rgb', '--blue-2', '--blue2-rgb'];
+const hexRgb = (hex) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+};
+const shadeHex = (hex, f) => {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v) => Math.max(0, Math.min(255, Math.round(v + (f > 0 ? (255 - v) * f : v * f))));
+  return `#${((c(n >> 16 & 255) << 16) | (c(n >> 8 & 255) << 8) | c(n & 255)).toString(16).padStart(6, '0')}`;
+};
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+async function refreshAccentTheme() {
+  const want = window.getSettings?.().appearance?.accentTheme || '';
+  const r = document.documentElement.style;
+  let accent = null;
+  let accent2 = null;
+  if (want) {
+    try {
+      const mods = (await ytmusic.mods?.list?.()) || [];
+      const m = mods.find((x) => x.kind === 'ctheme' && x.id === want);
+      if (m) {
+        const j = JSON.parse((await ytmusic.mods.read(m.path)) || '{}');
+        if (HEX_RE.test(j.accent || '')) accent = j.accent;
+        if (HEX_RE.test(j.accent2 || '')) accent2 = j.accent2;
+      }
+    } catch (_) {}
+  }
+  if (!accent) { ACCENT_VARS.forEach((k) => r.removeProperty(k)); return; }
+  const hi = shadeHex(accent, 0.35);
+  const a2 = accent2 || shadeHex(accent, 0.45);
+  const blue = shadeHex(accent, -0.18);
+  const blue2 = shadeHex(accent, 0.18);
+  r.setProperty('--accent', accent);
+  r.setProperty('--accent-rgb', hexRgb(accent));
+  r.setProperty('--accent-hi', hi);
+  r.setProperty('--accent-hi-rgb', hexRgb(hi));
+  r.setProperty('--accent2', a2);
+  r.setProperty('--accent2-rgb', hexRgb(a2));
+  r.setProperty('--blue', blue);
+  r.setProperty('--blue-rgb', hexRgb(blue));
+  r.setProperty('--blue-2', blue2);
+  r.setProperty('--blue2-rgb', hexRgb(blue2));
+}
+
+/* ---------- Edycja playlisty (własne playlisty na koncie) ---------- */
+
+const editPlaylistModal = $('#editPlaylistModal');
+let editingPlaylistId = null;
+let epDeleteArmed = false;
+
+const closeEditPlaylistModal = () => {
+  editPlaylistModal.classList.add('hidden');
+  epDeleteArmed = false;
+  $('#epDelete').textContent = t('deletePlaylist');
+};
+
+function openEditPlaylist(p, playlistId) {
+  editingPlaylistId = playlistId;
+  epDeleteArmed = false;
+  $('#epDelete').textContent = t('deletePlaylist');
+  $('#epTitle').value = p.title || '';
+  $('#epDesc').value = p.description || '';
+  $('#epPrivacy').value = ['PUBLIC', 'PRIVATE', 'UNLISTED'].includes(p.privacy) ? p.privacy : 'PRIVATE';
+  editPlaylistModal.classList.remove('hidden');
+}
+
+$('#epCancel').onclick = closeEditPlaylistModal;
+$('#editPlaylistModal .modal-backdrop').onclick = closeEditPlaylistModal;
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !editPlaylistModal.classList.contains('hidden')) closeEditPlaylistModal();
+});
+enhanceSelect($('#epPrivacy'));
+
+$('#epSave').onclick = async () => {
+  if (!editingPlaylistId) return;
+  const patch = {
+    title: $('#epTitle').value,
+    description: $('#epDesc').value,
+    privacyStatus: $('#epPrivacy').value,
+  };
+  try {
+    await ytmusic.editPlaylist(editingPlaylistId, patch);
+    toast(t('playlistSaved'));
+    closeEditPlaylistModal();
+    try { localStorage.removeItem(CACHE_PREFIX + 'playlists'); } catch (_) {}
+    openItem({ playlistId: editingPlaylistId, type: 'playlist' });
+  } catch (err) {
+    toast(err.message || t('error'));
+  }
+};
+
+// usunięcie jest nieodwracalne — podwójne kliknięcie w przycisk (arm)
+$('#epDelete').onclick = async () => {
+  if (!editingPlaylistId) return;
+  if (!epDeleteArmed) {
+    epDeleteArmed = true;
+    $('#epDelete').textContent = t('deletePlaylistConfirm');
+    return;
+  }
+  try {
+    await ytmusic.deletePlaylist(editingPlaylistId);
+    toast(t('playlistDeleted'));
+    closeEditPlaylistModal();
+    cacheClearAll();
+    view('playlists');
+  } catch (err) {
+    toast(err.message || t('error'));
+    closeEditPlaylistModal();
+  }
+};
+
+async function removeFromPlaylist(playlistId, item) {
+  try {
+    await ytmusic.playlistRemove(playlistId, [item]);
+    toast(t('removedFromPlaylist'));
+    openItem({ playlistId, type: 'playlist' });
+  } catch (err) {
+    toast(err.message || t('error'));
+  }
+}
 
 /* ---------- Lyrics ---------- */
 
@@ -1853,7 +2105,7 @@ const persistState = () => {
       queue: state.queue.map((t) => ({
         videoId: t.videoId, title: t.title, artist: artistOf(t),
         artistId: t.artistId || t.channelId || '', type: t.type || '',
-        thumbnail: thumb(t), duration: durOf(t), liked: !!t.liked, localUrl: t.localUrl,
+        thumbnail: thumb(t), duration: durOf(t), liked: !!t.liked, disliked: !!t.disliked, localUrl: t.localUrl,
       })),
       index: state.index,
       time: audio.currentTime || 0,
@@ -2138,9 +2390,13 @@ async function ensureLangPack() {
   // nowy/usunięty mod -> przeładuj rejestry fx.js na żywo, bez reloadu okna
   ytmusic.mods?.onChanged?.(() => {
     window.__fxReloadMods?.();
+    refreshSkinMods();
+    refreshAccentTheme();
     if (activeView === 'settings') renderSettings();
     ensureLangPack();
   });
+  refreshSkinMods();
+  refreshAccentTheme();
   await ensureLangPack();
   const accountBox = $('#accountBox');
   accountBox?.classList.add('loading');

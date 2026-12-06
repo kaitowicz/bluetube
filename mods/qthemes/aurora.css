@@ -1,0 +1,83 @@
+/* name: Aurora */
+/* motyw kolejki — karta-układ: numer, tytuł/artysta, okładka po prawej */
+.queue-panel .queue-head,
+.queue-panel .queue-list { width: 318px; }
+
+.queue-head {
+  padding: 20px 18px 14px;
+}
+.queue-head h3 {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: #7dd3fc;
+}
+
+.queue-list {
+  counter-reset: qnum;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.queue-item {
+  counter-increment: qnum;
+  margin: 0;
+  padding: 10px 12px;
+  gap: 12px;
+  border: 1px solid rgba(148, 163, 184, .12);
+  border-radius: 14px;
+  background: rgba(148, 163, 184, .05);
+  transition: background .18s, border-color .18s, transform .18s, box-shadow .18s;
+}
+.queue-item:hover {
+  background: rgba(56, 189, 248, .12);
+  border-color: rgba(56, 189, 248, .32);
+  transform: translateX(-2px);
+}
+.queue-item.current {
+  background: linear-gradient(90deg, rgba(56, 189, 248, .16), rgba(167, 139, 250, .07));
+  border-color: rgba(56, 189, 248, .55);
+  box-shadow: 0 0 22px rgba(56, 189, 248, .14), inset 0 0 0 1px rgba(56, 189, 248, .25);
+}
+
+/* numer utworu w kolejce */
+.queue-item::before {
+  content: counter(qnum, decimal-leading-zero);
+  order: 0;
+  flex: none;
+  width: 26px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: rgba(148, 163, 184, .55);
+  text-align: right;
+}
+.queue-item.sel-mode::before { display: none; }
+.queue-item.current::before { color: #7dd3fc; text-shadow: 0 0 10px rgba(56, 189, 248, .6); }
+
+.queue-item .q-main { order: 1; }
+.queue-item .q-check { order: 0; }
+.queue-item .thumb { order: 2; }
+.queue-item .q-remove { order: 3; }
+
+.queue-item img {
+  width: 46px;
+  height: 46px;
+  border-radius: 11px;
+  border: 1px solid rgba(125, 211, 252, .22);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .35);
+}
+.queue-item.current img {
+  border-color: rgba(125, 211, 252, .5);
+  box-shadow: 0 0 16px rgba(56, 189, 248, .35);
+}
+.queue-item .q-title { font-size: 13px; }
+.queue-item .q-artist { font-size: 11px; color: #8fa3c8; }
+.queue-item.current .q-title { color: #7dd3fc; }
+
+.queue-item.drop-before { box-shadow: 0 -2px 0 #38bdf8; }
+.queue-item.drop-after { box-shadow: 0 2px 0 #38bdf8; }
+.queue-item.selected { background: rgba(56, 189, 248, .18); border-color: rgba(56, 189, 248, .5); }

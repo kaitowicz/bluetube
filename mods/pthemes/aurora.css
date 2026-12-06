@@ -1,0 +1,89 @@
+/* name: Aurora */
+/* motyw playera — odwrócony układ: głośność po lewej, okładka po prawej,
+   pasek postępu nad przyciskami, kwadratowy play */
+.player {
+  height: 122px;
+  grid-template-columns: minmax(140px, .7fr) 2fr minmax(240px, 1.3fr);
+  gap: 22px;
+  padding: 0 30px;
+  background:
+    radial-gradient(120% 160% at 50% -40%, rgba(56, 189, 248, .16), transparent 55%),
+    linear-gradient(180deg, rgba(10, 26, 60, .95), rgba(4, 9, 24, .98));
+  border-top: 1px solid rgba(56, 189, 248, .18);
+}
+.player::before {
+  background: linear-gradient(90deg, transparent, rgba(56, 189, 248, .9), rgba(167, 139, 250, .85), transparent);
+  height: 2px;
+  box-shadow: 0 0 14px rgba(56, 189, 248, .5);
+}
+
+/* odwrócenie kolumn: prawa sekcja (głośność) -> lewa, utwór -> prawa */
+.player-right { order: 1; }
+.player-center { order: 2; }
+.player-track { order: 3; justify-content: flex-end; }
+
+/* pasek postępu ponad przyciskami */
+.player-center .player-progress { order: -1; }
+.player-progress {
+  width: min(620px, 100%);
+  gap: 12px;
+}
+.player-progress span {
+  font-size: 10px;
+  letter-spacing: .06em;
+  color: #8fa3c8;
+}
+.progress {
+  height: 8px;
+  border-radius: 6px;
+  background: rgba(125, 211, 252, .12);
+}
+.progress:hover { height: 9px; }
+.progress-fill {
+  border-radius: 6px;
+  background: linear-gradient(90deg, #38bdf8, #a78bfa);
+  box-shadow: 0 0 14px rgba(56, 189, 248, .6);
+}
+.progress-fill::after { display: none; }
+.progress::after {
+  background: #e0f2fe;
+  box-shadow: 0 0 12px rgba(125, 211, 252, .9);
+}
+
+/* okładka kołem z pierścieniem, przybita do prawej */
+.player-art {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2px solid rgba(125, 211, 252, .35);
+  box-shadow: 0 0 0 5px rgba(56, 189, 248, .07), 0 10px 26px rgba(0, 0, 0, .5);
+}
+.is-playing .player-art {
+  animation: none;
+  box-shadow: 0 0 0 5px rgba(56, 189, 248, .14), 0 0 34px rgba(56, 189, 248, .55), 0 10px 26px rgba(0, 0, 0, .5);
+}
+.player-meta { text-align: right; }
+.player-meta strong { font-size: 14px; }
+.player-meta small { color: #8fa3c8; }
+.player-meta small.xf { color: #a78bfa; text-shadow: 0 0 12px rgba(167, 139, 250, .5); }
+
+/* przyciski: kwadratowy play, inne ikony */
+.icon-btn { border-radius: 10px; }
+.icon-btn:hover { color: #7dd3fc; background: rgba(56, 189, 248, .14); }
+.icon-btn.active {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, .2);
+  box-shadow: 0 0 16px rgba(56, 189, 248, .3) inset;
+}
+.play-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #38bdf8, #7c3aed);
+  box-shadow: 0 10px 26px rgba(124, 58, 237, .4), inset 0 1px 0 rgba(255, 255, 255, .3);
+  animation: none;
+}
+.play-btn::after { display: none; }
+.play-btn:hover { transform: scale(1.06) rotate(-2deg); }
+
+.player-right input[type=range] { accent-color: #38bdf8; }
