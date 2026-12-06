@@ -1,7 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('ytmusic', {
   home: () => ipcRenderer.invoke('yt:home'),
-  search: (query) => ipcRenderer.invoke('yt:search', query),
+  search: (query, options) => ipcRenderer.invoke('yt:search', query, options),
   playlists: () => ipcRenderer.invoke('yt:playlists'),
   playlist: (id) => ipcRenderer.invoke('yt:playlist', id),
   album: (id) => ipcRenderer.invoke('yt:album', id),

@@ -34,14 +34,14 @@
       historyTitle: 'Historia odsłuchów', historySub: 'Ostatnio grane utwory.', noHistory: 'Brak historii.',
       searchPrompt: 'Wpisz frazę w wyszukiwarce powyżej, aby znaleźć muzykę.',
       resultsFor: 'Wyniki dla „{q}”', resultsStats: ({ s, o }) => `${s} utworów, ${o} playlist/artystów.`,
-      songs: 'Utwory', playlistsArtists: 'Playlisty i artyści', nothingFound: 'Nic nie znaleziono.',
+      searchAll: 'Wszystko', songs: 'Utwory', playlistsArtists: 'Playlisty i artyści', nothingFound: 'Nic nie znaleziono.',
       playlist: 'Playlista', tracksCount: ({ n }) => `${n} ${n === 1 ? 'utwór' : n < 5 ? 'utwory' : 'utworów'}`,
       playAll: 'Odtwórz wszystko', play: 'Odtwórz', shuffleBtn: 'Tasuj',
       exportJson: 'Eksportuj JSON', exportDone: 'Playlist zapisany jako JSON',
       importPlaylist: 'Importuj playlistę', importDone: 'Zaimportowano playlistę: {name}',
       importNoTracks: 'Plik nie zawiera utworów', importBadFile: 'Nieprawidłowy plik playlisty',
       monthlyListeners: 'słuchaczy miesięcznie', artist: 'Artysta', topSongs: 'Najpopularniejsze',
-      albums: 'Albumy', videos: 'Teledyski', playlists: 'Playlisty', relatedArtists: 'Podobni artyści', noArtistData: 'Brak danych.', channel: 'Kanał',
+      albums: 'Albumy', videos: 'Teledyski', playlists: 'Playlisty', artists: 'Artyści', relatedArtists: 'Podobni artyści', noArtistData: 'Brak danych.', channel: 'Kanał',
       similarSongs: 'Podobne utwory', searchResults: 'Wyniki z wyszukiwarki.',
       untitled: 'Bez tytułu', error: 'Błąd',
       couldNotPlay: 'Nie udało się odtworzyć utworu.', audioError: 'Błąd odtwarzania audio. Spróbuj inny utwór.',
@@ -80,9 +80,9 @@
       setTheme: 'Motyw', themeGlass: 'Szkło', themeMinimal: 'Minimalny', themeNeon: 'Neon', widgetDone: 'Gotowe',
       setWidgetTime: 'Czas odtwarzania', setWidgetEq: 'Animowany equalizer',
       setWidgetObsSize: 'W OBS ustaw rozmiar źródła (Width × Height) na {w} × {h} px.',
-      setMods: 'Mody', setModsSub: 'Dodaj własne motywy (.json), animacje tła, style wizualizera i motywy widgetu (.js/.css) — pojedynczo albo jako paczkę .zip.',
+      setMods: 'Mody', setModsSub: 'Dodaj własne motywy i języki (.json), animacje tła, style wizualizera i motywy widgetu (.js/.css) — pojedynczo albo jako paczkę .zip.',
       modsImport: 'Importuj mod…', modsOpenFolder: 'Otwórz folder modów', modsRemove: 'Usuń', modsEmpty: 'Brak zainstalowanych modów — wbudowane motywy, animacje i wizualizery zostają.',
-      modsThemeKind: 'motyw', modsAnimKind: 'animacja', modsVizKind: 'wizualizer', modsWthemeKind: 'motyw widgetu', modsImported: 'Zaimportowano mody', modsRemoved: 'Usunięto mod',
+      modsThemeKind: 'motyw', modsAnimKind: 'animacja', modsVizKind: 'wizualizer', modsWthemeKind: 'motyw widgetu', modsLangKind: 'język', modsImported: 'Zaimportowano mody', modsRemoved: 'Usunięto mod',
       modsNothingFound: 'Nie znaleziono motywów, animacji ani wizualizerów w wybranym pliku.', modsBadFile: 'Nieprawidłowy plik moda',
       modsReload: 'Odśwież okno (Ctrl+R), aby zobaczyć nowe motywy, animacje i wizualizery.', modsBuiltin: 'wbudowany',
       queueSelect: 'Zaznacz', qsToPlaylist: 'Do playlisty', qsMp3: 'Pobierz MP3', qsCount: ({ n }) => `${n} wybranych`,
@@ -121,14 +121,14 @@
       historyTitle: 'Listening history', historySub: 'Recently played songs.', noHistory: 'No history.',
       searchPrompt: 'Type a phrase in the search bar above to find music.',
       resultsFor: 'Results for "{q}"', resultsStats: ({ s, o }) => `${s} songs, ${o} playlists/artists.`,
-      songs: 'Songs', playlistsArtists: 'Playlists & artists', nothingFound: 'Nothing found.',
+      searchAll: 'All', songs: 'Songs', playlistsArtists: 'Playlists & artists', nothingFound: 'Nothing found.',
       playlist: 'Playlist', tracksCount: ({ n }) => `${n} track${n === 1 ? '' : 's'}`,
       playAll: 'Play all', play: 'Play', shuffleBtn: 'Shuffle',
       exportJson: 'Export JSON', exportDone: 'Playlist saved as JSON',
       importPlaylist: 'Import playlist', importDone: 'Imported playlist: {name}',
       importNoTracks: 'The file contains no tracks', importBadFile: 'Invalid playlist file',
       monthlyListeners: 'monthly listeners', artist: 'Artist', topSongs: 'Top songs',
-      albums: 'Albums', videos: 'Videos', playlists: 'Playlists', relatedArtists: 'Related artists', noArtistData: 'No data.', channel: 'Channel',
+      albums: 'Albums', videos: 'Videos', playlists: 'Playlists', artists: 'Artists', relatedArtists: 'Related artists', noArtistData: 'No data.', channel: 'Channel',
       similarSongs: 'Similar songs', searchResults: 'Search results.',
       untitled: 'Untitled', error: 'Error',
       couldNotPlay: 'Could not play this track.', audioError: 'Audio playback error. Try another track.',
@@ -167,9 +167,9 @@
       setTheme: 'Theme', themeGlass: 'Glass', themeMinimal: 'Minimal', themeNeon: 'Neon', widgetDone: 'Done',
       setWidgetTime: 'Playback time', setWidgetEq: 'Animated equalizer',
       setWidgetObsSize: 'In OBS set the source size (Width × Height) to {w} × {h} px.',
-      setMods: 'Mods', setModsSub: 'Add your own color themes (.json), background animations, visualizer styles and widget themes (.js/.css) — one file or a .zip pack.',
+      setMods: 'Mods', setModsSub: 'Add your own themes and languages (.json), background animations, visualizer styles and widget themes (.js/.css) — one file or a .zip pack.',
       modsImport: 'Import mod…', modsOpenFolder: 'Open mods folder', modsRemove: 'Remove', modsEmpty: 'No mods installed — built-in themes, animations and visualizers stay.',
-      modsThemeKind: 'theme', modsAnimKind: 'animation', modsVizKind: 'visualizer', modsWthemeKind: 'widget theme', modsImported: 'Mods imported', modsRemoved: 'Mod removed',
+      modsThemeKind: 'theme', modsAnimKind: 'animation', modsVizKind: 'visualizer', modsWthemeKind: 'widget theme', modsLangKind: 'language', modsImported: 'Mods imported', modsRemoved: 'Mod removed',
       modsNothingFound: 'No themes, animations or visualizers found in the selected file.', modsBadFile: 'Invalid mod file',
       modsReload: 'Reload the window (Ctrl+R) to see new themes, animations and visualizers.', modsBuiltin: 'built-in',
       queueSelect: 'Select', qsToPlaylist: 'To playlist', qsMp3: 'Download MP3', qsCount: ({ n }) => `${n} selected`,
@@ -179,8 +179,20 @@
 
   const raw = (navigator.language || 'en').toLowerCase();
   const storedLang = window.getSettings?.().lang;
-  const lang = ['pl', 'en'].includes(storedLang) ? storedLang : (raw.startsWith('pl') ? 'pl' : 'en');
-  const T = dict[lang] || dict.en;
+  let lang = ['pl', 'en'].includes(storedLang) ? storedLang : (raw.startsWith('pl') ? 'pl' : 'en');
+  let T = dict[lang] || dict.en;
+
+  // paczki językowe z modów (langs/*.json) — strings cache'owane w localStorage,
+  // fallback na EN dla brakujących kluczy
+  if (storedLang && !['auto', 'pl', 'en'].includes(storedLang)) {
+    try {
+      const pack = JSON.parse(localStorage.getItem(`bluetube:lang:${storedLang}`) || 'null');
+      if (pack?.strings && typeof pack.strings === 'object') {
+        lang = storedLang;
+        T = { ...dict.en, ...pack.strings };
+      }
+    } catch (_) {}
+  }
 
   window.t = (key, vars) => {
     let v = T[key] ?? dict.en[key] ?? key;
