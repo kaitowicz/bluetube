@@ -30,7 +30,7 @@ Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie.
 - Obsługa klawiszy multimedialnych i Bluetooth (Media Session)
 - Teksty piosenek z podświetlaniem linii
 - Animowane tło i wizualizer z wyborem stylu i regulacją czułości
-- **System modów + Modhub** — motywy tła, animacje, style wizualizera, motywy widgetu OBS, **kolejki, playera i akcentu koloru** oraz paczki językowe; przeglądanie i pobieranie paczek prosto z aplikacji (Ustawienia → Wygląd → Przeglądaj mody)
+- **System modów + Modhub** — motywy tła (`btheme`), pełne palety UI (`theme` z polami `colors`/`vars`), animacje, style wizualizera, motywy widgetu OBS, **kolejki i playera** oraz paczki językowe; przeglądanie i pobieranie paczek prosto z aplikacji (Ustawienia → Wygląd → Przeglądaj mody)
 - **Widget Now Playing dla OBS** — przezroczysta nakładka na stream z motywami (Szkło, Neon, Liquid Glass…)
 - Pamięć ostatniego utworu, cache zakładek i szybkie wznawianie po restarcie
 - Discord Rich Presence — pokazuje aktualnie odtwarzany utwór
