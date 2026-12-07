@@ -1007,7 +1007,7 @@ async function openItem(item) {
       const next = await ytmusic.upNext(item.videoId);
       const queue = next.tracks?.length ? next.tracks : [item];
       if (next.lyricsId || next.relatedId) {
-        infoCache[item.videoId] = { lyricsId: next.lyricsId, relatedId: next.relatedId };
+        infoCache[item.videoId] = { at: Date.now(), v: { lyricsId: next.lyricsId, relatedId: next.relatedId } };
       }
       playQueue(queue, 0);
       return;
@@ -1117,11 +1117,16 @@ function renderSearchResultsOnly(songs) {
 /* ---------- Playback ---------- */
 
 const infoCache = {};
+const INFO_CACHE_TTL = 30 * 60e3; // watchInfo (lyricsId/relatedId) — 30 min
 async function trackInfo(videoId) {
-  if (!infoCache[videoId]) {
-    infoCache[videoId] = await ytmusic.watchInfo(videoId).catch(() => ({ lyricsId: null }));
-  }
-  return infoCache[videoId];
+  const c = infoCache[videoId];
+  if (c && Date.now() - c.at < INFO_CACHE_TTL) return c.v;
+  const v = await ytmusic.watchInfo(videoId).catch(() => ({ lyricsId: null }));
+  infoCache[videoId] = { at: Date.now(), v };
+  // prosty LRU — cache rośnie bez limitu przy długich sesjach
+  const keys = Object.keys(infoCache);
+  if (keys.length > 200) delete infoCache[keys[0]];
+  return v;
 }
 
 function isCurrent(item) {
@@ -1714,9 +1719,12 @@ $('#qsDownload').onclick = async () => {
 };
 $('#qsRemove').onclick = () => {
   const curItem = state.queue[state.index];
+  const curIdx = state.queue.indexOf(curItem);
+  const curRemoved = curItem && qSel.has(curItem);
   state.queue = state.queue.filter((t) => !qSel.has(t));
   qSel.clear();
-  state.index = state.queue.indexOf(curItem);
+  // aktualny utwór usunięty z kolejki -> index wskazuje na to, co wskoczyło na jego miejsce
+  state.index = curRemoved ? Math.min(Math.max(0, curIdx), state.queue.length - 1) : state.queue.indexOf(curItem);
   renderQueue();
   markPlayingRows();
   updateQSelBar();
