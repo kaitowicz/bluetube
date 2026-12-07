@@ -800,6 +800,17 @@ async function renderSettings() {
   // modhub — lista paczek z manifestu, pobieranie i import po kliknięciu
   const modHubModal = $('#modHubModal');
   const modHubList = $('#modHubList');
+  const lightbox = $('#lightbox');
+  const lightboxImg = $('#lightboxImg');
+  const lightboxCap = $('#lightboxCap');
+  const openLightbox = (src, cap) => {
+    lightboxImg.src = src;
+    lightboxCap.textContent = cap || '';
+    lightbox.classList.remove('hidden');
+  };
+  const closeLightbox = () => { lightbox.classList.add('hidden'); lightboxImg.src = ''; };
+  lightbox.onclick = closeLightbox;
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
   const closeModHub = () => modHubModal.classList.add('hidden');
   $('#modHubClose').onclick = closeModHub;
   modHubModal.querySelector('.modal-backdrop').onclick = closeModHub;
@@ -813,18 +824,45 @@ async function renderSettings() {
       return;
     }
     if (!r.mods.length) { modHubList.innerHTML = `<div class="empty">${safe(t('modsHubEmpty'))}</div>`; return; }
+    let installed = new Set();
+    try { installed = new Set(((await ytmusic.mods?.list?.()) || []).map((m) => `${m.kind}:${m.id}`)); } catch (_) {}
     const kindLabel = (k) => t({ theme: 'modsThemeKind', anim: 'modsAnimKind', viz: 'modsVizKind', wtheme: 'modsWthemeKind', qtheme: 'modsQthemeKind', ptheme: 'modsPthemeKind', ctheme: 'modsCthemeKind', lang: 'modsLangKind' }[k] || 'modsThemeKind');
-    modHubList.innerHTML = r.mods.map((m, i) => `
-      <div class="modhub-item">
-        ${m.shot ? `<img class="mh-shot" src="${safe(m.shot)}" alt="" loading="lazy" />` : ''}
-        <div class="mh-info">
-          <div class="mh-name">${safe(m.name || m.id || `mod ${i + 1}`)}</div>
-          <div class="mh-meta"><span>${safe(kindLabel(m.kind))}</span>${m.version ? `<span>v${safe(m.version)}</span>` : ''}${m.size ? `<span>${safe(m.size)}</span>` : ''}</div>
-          ${m.desc ? `<div class="mh-desc">${safe(m.desc)}</div>` : ''}
+    const cb = Date.now();
+    const shotUrl = (u) => `${u}${u.includes('?') ? '&' : '?'}v=${cb}`;
+    modHubDlCards.clear();
+    modHubList.innerHTML = `<div class="modhub-grid">${r.mods.map((m, i) => {
+      const name = m.name || m.id || `mod ${i + 1}`;
+      const isInst = installed.has(`${m.kind}:${m.id}`);
+      return `
+      <div class="mh-card">
+        ${isInst ? `<span class="mh-badge">${safe(t('modsInstalled'))}</span>` : ''}
+        ${m.shot
+          ? `<img class="mh-shot" src="${safe(shotUrl(m.shot))}" alt="" loading="lazy" data-shot="${safe(shotUrl(m.shot))}" data-cap="${safe(name)}" />`
+          : `<div class="mh-shot-empty">▣</div>`}
+        <div class="mh-body">
+          <div class="mh-info">
+            <div class="mh-name">${safe(name)}</div>
+            <div class="mh-meta"><span>${safe(kindLabel(m.kind))}</span>${m.version ? `<span>v${safe(m.version)}</span>` : ''}${m.size ? `<span>${safe(m.size)}</span>` : ''}</div>
+            ${m.desc ? `<div class="mh-desc">${safe(m.desc)}</div>` : ''}
+          </div>
+          <button class="btn btn-primary btn-sm mh-get" data-i="${i}" data-url="${safe(m.url || '')}">${safe(t('modsGet'))}</button>
         </div>
-        <button class="btn btn-primary btn-sm mh-get" data-i="${i}">${safe(t('modsGet'))}</button>
-      </div>`).join('');
+        <div class="mh-prog"><i></i></div>
+      </div>`;
+    }).join('')}</div>`;
+    modHubList.querySelectorAll('.mh-shot[data-shot]').forEach((img) => {
+      img.onclick = () => openLightbox(img.dataset.shot, img.dataset.cap);
+    });
     modHubList.querySelectorAll('.mh-get').forEach((btn) => {
+      const card = btn.closest('.mh-card');
+      if (btn.dataset.url) {
+        modHubDlCards.set(btn.dataset.url, {
+          btn,
+          card,
+          prog: card?.querySelector('.mh-prog'),
+          fill: card?.querySelector('.mh-prog i'),
+        });
+      }
       btn.onclick = async () => {
         const m = r.mods[Number(btn.dataset.i)];
         if (!m?.url) { toast(t('modsHubFail')); return; }
@@ -832,9 +870,13 @@ async function renderSettings() {
         btn.textContent = '…';
         try {
           const res = await ytmusic.mods.importUrl(m.url);
+          card?.querySelector('.mh-prog')?.classList.remove('on');
           if (res?.ok) {
             const n = res.themes + res.anims + (res.vizs || 0) + (res.wthemes || 0) + (res.qthemes || 0) + (res.pthemes || 0) + (res.cthemes || 0) + (res.langs || 0);
             toast(`${t('modsImported')}: ${n}`);
+            if (card && !card.querySelector('.mh-badge')) {
+              card.insertAdjacentHTML('afterbegin', `<span class="mh-badge">${safe(t('modsInstalled'))}</span>`);
+            }
             renderSettings();
           } else {
             toast(res?.errors?.[0] ? `${t('modsBadFile')}: ${res.errors[0]}` : (res?.error || t('modsNothingFound')));
@@ -842,6 +884,7 @@ async function renderSettings() {
             btn.textContent = t('modsGet');
           }
         } catch (err) {
+          card?.querySelector('.mh-prog')?.classList.remove('on');
           toast(err.message || t('error'));
           btn.disabled = false;
           btn.textContent = t('modsGet');
@@ -1795,6 +1838,20 @@ async function downloadTrack(item, exportMode) {
 
 ytmusic.onDlProgress?.(({ pct }) => {
   if (pct < 100) toast(`${t('downloading')} ${Math.floor(pct)}%`);
+});
+
+// modhub — pasek postępu pobierania paczki + oznaczenie "zainstalowano"
+const modHubDlCards = new Map(); // url -> { btn, prog, fill, card }
+ytmusic.onModDlProgress?.(({ url, pct }) => {
+  const c = modHubDlCards.get(url);
+  if (!c) return;
+  if (pct >= 100) {
+    if (c.fill) c.fill.style.width = '100%';
+    return;
+  }
+  c.prog?.classList.add('on');
+  if (c.fill) c.fill.style.width = `${pct}%`;
+  if (c.btn) c.btn.textContent = `${Math.floor(pct)}%`;
 });
 
 /* ---------- Add to playlist ---------- */

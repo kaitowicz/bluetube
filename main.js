@@ -440,10 +440,29 @@ ipcMain.handle('mods:import-url', async (_e, url) => {
   try { u = new URL(String(url || '')); } catch (_) { return { ok: false, error: 'nieprawidłowy URL' }; }
   if (!/^https?:$/.test(u.protocol)) return { ok: false, error: 'dozwolone tylko http(s)' };
   const tmpZip = path.join(os.tmpdir(), `bluetube-mod-${Date.now()}-${Math.random().toString(36).slice(2)}.zip`);
+  const sendPct = (pct) => { try { mainWindow?.webContents.send('mods:dl-progress', { url: u.href, pct }); } catch (_) {} };
   try {
-    const res = await net.fetch(u.href, { signal: AbortSignal.timeout(30000) });
+    const res = await net.fetch(u.href, { signal: AbortSignal.timeout(60000) });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
-    fs.writeFileSync(tmpZip, Buffer.from(await res.arrayBuffer()));
+    const total = Number(res.headers.get('content-length')) || 0;
+    const reader = res.body?.getReader?.();
+    if (reader) {
+      const ws = fs.createWriteStream(tmpZip);
+      let got = 0;
+      try {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          got += value?.byteLength || 0;
+          ws.write(Buffer.from(value));
+          if (total) sendPct(Math.min(99, Math.round((got / total) * 100)));
+        }
+      } finally { ws.end(); }
+      await new Promise((ok, bad) => { ws.once('finish', ok); ws.once('error', bad); });
+    } else {
+      fs.writeFileSync(tmpZip, Buffer.from(await res.arrayBuffer()));
+    }
+    sendPct(100);
     return await importModZip(tmpZip);
   } catch (err) {
     return { ok: false, error: String(err?.message || err) };
