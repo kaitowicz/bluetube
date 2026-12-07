@@ -822,17 +822,74 @@ textarea.set-input{resize:vertical;min-height:70px;font-family:inherit;line-heig
 }
 
 /* Modhub */
-.modhub-list{display:flex;flex-direction:column;gap:8px;max-height:50vh;overflow-y:auto;padding:4px 2px}
-.modhub-item{
-  display:flex;align-items:center;gap:12px;
-  padding:10px 14px;border-radius:12px;
-  border:1px solid var(--line);background:rgba(13,27,58,.4);
+.modal-huge{
+  width:min(1160px,94vw);height:min(800px,88vh);
+  display:flex;flex-direction:column;text-align:left;padding:22px 26px 20px;
 }
-.modhub-item .mh-info{min-width:0;flex:1}
-.modhub-item .mh-name{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.modhub-item .mh-meta{font-size:11px;color:var(--muted);margin-top:2px;display:flex;gap:8px;flex-wrap:wrap}
-.modhub-item .mh-desc{font-size:11.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.modhub-item .mh-shot{
-  width:64px;height:40px;flex:none;border-radius:8px;object-fit:cover;
-  border:1px solid var(--line);background:#0a1630;
+.modal-huge h3{flex:none;margin-bottom:12px}
+.modal-huge .modal-actions{flex:none;margin-top:12px}
+.modhub-list{flex:1;min-height:0;overflow-y:auto;padding:4px 4px 4px 2px}
+.modhub-grid{
+  display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));
+  gap:14px;padding:2px;
 }
+.mh-card{
+  position:relative;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;
+  border:1px solid var(--line);background:rgba(13,27,58,.45);
+  transition:border-color .15s ease,transform .15s ease;
+}
+.mh-badge{
+  position:absolute;top:8px;right:8px;z-index:2;
+  padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:700;letter-spacing:.02em;
+  color:#86efac;background:rgba(22,68,42,.82);border:1px solid rgba(74,222,128,.45);
+  backdrop-filter:blur(4px);pointer-events:none;
+}
+.mh-prog{
+  position:absolute;left:0;right:0;bottom:0;height:3px;display:none;
+  background:rgba(255,255,255,.07);
+}
+.mh-prog.on{display:block}
+.mh-prog i{
+  display:block;height:100%;width:0;
+  background:linear-gradient(90deg,var(--accent),var(--accent2,#a78bfa));
+  transition:width .2s ease;
+}
+.mh-card:hover{border-color:rgba(var(--accent-rgb),.55);transform:translateY(-2px)}
+.mh-card .mh-shot{
+  width:100%;height:160px;flex:none;object-fit:cover;cursor:zoom-in;
+  border:none;border-bottom:1px solid var(--line);background:#0a1630;display:block;
+}
+.mh-card .mh-shot-empty{
+  width:100%;height:160px;flex:none;display:grid;place-items:center;
+  border-bottom:1px solid var(--line);background:linear-gradient(135deg,rgba(56,189,248,.08),rgba(167,139,250,.06));
+  color:var(--muted);font-size:26px;
+}
+.mh-body{display:flex;flex-direction:column;gap:5px;padding:10px 13px 12px;flex:1}
+.mh-info{min-width:0}
+.mh-name{font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mh-meta{font-size:11px;color:var(--muted);margin-top:2px;display:flex;gap:8px;flex-wrap:wrap}
+.mh-desc{
+  font-size:11.5px;color:var(--muted);margin-top:3px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.mh-card .mh-get{align-self:flex-start;margin-top:auto}
+
+/* Lightbox — podgląd screenshotu na pełny ekran */
+.lightbox{
+  position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:10px;
+  background:rgba(2,6,16,.94);backdrop-filter:blur(8px);cursor:zoom-out;
+  animation:fadeIn .15s ease both;padding:24px;
+}
+.lightbox.hidden{display:none}
+.lightbox img{
+  max-width:94vw;max-height:84vh;border-radius:10px;
+  box-shadow:0 24px 80px rgba(0,0,0,.6),0 0 40px rgba(var(--accent-rgb),.15);
+  background:#0a1630;
+}
+.lightbox-cap{
+  color:#cfe0ff;font-size:13px;font-weight:600;text-align:center;
+  text-shadow:0 1px 6px rgba(0,0,0,.6);max-width:80vw;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.lightbox .lb-hint{color:var(--muted);font-size:11px}

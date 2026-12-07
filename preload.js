@@ -65,5 +65,6 @@ contextBridge.exposeInMainWorld('ytmusic', {
     remove: (filePath) => ipcRenderer.invoke('mods:remove', filePath),
     openFolder: () => ipcRenderer.invoke('mods:open-folder'),
     onChanged: (callback) => ipcRenderer.on('mods:changed', () => callback()),
+    onDlProgress: (callback) => ipcRenderer.on('mods:dl-progress', (_event, p) => callback(p)),
   },
 });
