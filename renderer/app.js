@@ -580,21 +580,21 @@ async function renderSettings() {
   try { mods = (await ytmusic.mods?.list?.()) || []; } catch (_) {}
   if (!Array.isArray(mods)) mods = [];
   const BUILTIN_STYLE_KEYS = { aurora: 'bgStyleAurora', galaxy: 'bgStyleGalaxy', matrix: 'bgStyleMatrix', stars: 'bgStyleStars', wave: 'bgStyleWave', ember: 'bgStyleEmber', rain: 'bgStyleRain', beams: 'bgStyleBeams' };
-  const BUILTIN_THEME_KEYS = { ocean: 'themeOcean', nebula: 'themeNebula', sunset: 'themeSunset', mono: 'themeMono' };
+  const BUILTIN_BTHEME_KEYS = { ocean: 'themeOcean', nebula: 'themeNebula', sunset: 'themeSunset', mono: 'themeMono' };
   const BUILTIN_VIZ_KEYS = { bars: 'vizStyleBars', wave: 'vizStyleWave', dots: 'vizStyleDots', mirror: 'vizStyleMirror' };
-  const kindKey = (m) => (m.kind === 'anim' ? BUILTIN_STYLE_KEYS[m.id] : m.kind === 'viz' ? BUILTIN_VIZ_KEYS[m.id] : m.kind === 'theme' ? BUILTIN_THEME_KEYS[m.id] : null);
+  const kindKey = (m) => (m.kind === 'anim' ? BUILTIN_STYLE_KEYS[m.id] : m.kind === 'viz' ? BUILTIN_VIZ_KEYS[m.id] : m.kind === 'btheme' ? BUILTIN_BTHEME_KEYS[m.id] : null);
   const modLabel = (m) => {
     const key = kindKey(m);
     return key ? t(key) : (m.name || m.id);
   };
   const animMods = mods.filter((m) => m.kind === 'anim');
-  const themeMods = mods.filter((m) => m.kind === 'theme');
+  const bthemeMods = mods.filter((m) => m.kind === 'btheme');
+  const colorThemeMods = mods.filter((m) => m.kind === 'theme');
   const vizMods = mods.filter((m) => m.kind === 'viz');
   const qthemeMods = mods.filter((m) => m.kind === 'qtheme');
   const pthemeMods = mods.filter((m) => m.kind === 'ptheme');
-  const cthemeMods = mods.filter((m) => m.kind === 'ctheme');
   const styleList = animMods.length ? animMods : Object.keys(BUILTIN_STYLE_KEYS).map((id) => ({ kind: 'anim', id, name: t(BUILTIN_STYLE_KEYS[id]) }));
-  const themeList = themeMods.length ? themeMods : Object.keys(BUILTIN_THEME_KEYS).map((id) => ({ kind: 'theme', id, name: t(BUILTIN_THEME_KEYS[id]) }));
+  const bthemeList = bthemeMods.length ? bthemeMods : Object.keys(BUILTIN_BTHEME_KEYS).map((id) => ({ kind: 'btheme', id, name: t(BUILTIN_BTHEME_KEYS[id]) }));
   const vizStyleList = vizMods.length ? vizMods : Object.keys(BUILTIN_VIZ_KEYS).map((id) => ({ kind: 'viz', id, name: t(BUILTIN_VIZ_KEYS[id]) }));
   // zapisany wybór zawsze widoczny, nawet gdy mod zniknął z dysku
   const modOptions = (list, current) => {
@@ -603,7 +603,7 @@ async function renderSettings() {
   };
   const langMods = mods.filter((m) => m.kind === 'lang');
   const modRows = mods.length
-    ? mods.map((m) => `<div class="set-row set-mod-row"><span>${safe(modLabel(m))}</span><span class="set-val">${safe(t({ anim: 'modsAnimKind', viz: 'modsVizKind', wtheme: 'modsWthemeKind', qtheme: 'modsQthemeKind', ptheme: 'modsPthemeKind', ctheme: 'modsCthemeKind', lang: 'modsLangKind' }[m.kind] || 'modsThemeKind'))}</span>${m.priority === 1 ? `<button class="btn btn-ghost btn-sm set-mod-del" data-path="${safe(m.path)}">${safe(t('modsRemove'))}</button>` : `<span class="set-note">${safe(t('modsBuiltin'))}</span>`}</div>`).join('')
+    ? mods.map((m) => `<div class="set-row set-mod-row"><span>${safe(modLabel(m))}</span><span class="set-val">${safe(t({ anim: 'modsAnimKind', viz: 'modsVizKind', btheme: 'modsBthemeKind', wtheme: 'modsWthemeKind', qtheme: 'modsQthemeKind', ptheme: 'modsPthemeKind', theme: 'modsThemeKind', lang: 'modsLangKind' }[m.kind] || 'modsThemeKind'))}</span>${m.priority === 1 ? `<button class="btn btn-ghost btn-sm set-mod-del" data-path="${safe(m.path)}">${safe(t('modsRemove'))}</button>` : `<span class="set-note">${safe(t('modsBuiltin'))}</span>`}</div>`).join('')
     : `<p class="set-desc">${safe(t('modsEmpty'))}</p>`;
   content.innerHTML = `
     <div class="hero"><div><h1>${safe(t('nav_settings'))}</h1></div></div>
@@ -643,7 +643,7 @@ async function renderSettings() {
         </div>
         <div class="set-row" id="setBgThemeRow" style="display:${s.appearance.bg ? 'flex' : 'none'}"><label for="setBgTheme">${safe(t('setBgTheme'))}</label>
           <select id="setBgTheme" class="set-input">
-            ${modOptions(themeList, s.appearance.bgTheme)}
+            ${modOptions(bthemeList, s.appearance.btheme)}
           </select>
         </div>
         <label class="set-check"><input type="checkbox" id="setViz" ${s.appearance.viz ? 'checked' : ''} /> ${safe(t('setVisualizer'))}</label>
@@ -671,11 +671,11 @@ async function renderSettings() {
             ${s.appearance.playerTheme && !pthemeMods.some((o) => o.id === s.appearance.playerTheme) ? `<option value="${safe(s.appearance.playerTheme)}" selected>${safe(s.appearance.playerTheme)}</option>` : ''}
           </select>
         </div>
-        <div class="set-row"><label for="setAccentTheme">${safe(t('setAccentTheme'))}</label>
-          <select id="setAccentTheme" class="set-input">
+        <div class="set-row"><label for="setTheme">${safe(t('setUiTheme'))}</label>
+          <select id="setTheme" class="set-input">
             <option value="">${safe(t('themeDefault'))}</option>
-            ${cthemeMods.map((o) => `<option value="${safe(o.id)}" ${o.id === (s.appearance.accentTheme || '') ? 'selected' : ''}>${safe(o.name || o.id)}</option>`).join('')}
-            ${s.appearance.accentTheme && !cthemeMods.some((o) => o.id === s.appearance.accentTheme) ? `<option value="${safe(s.appearance.accentTheme)}" selected>${safe(s.appearance.accentTheme)}</option>` : ''}
+            ${colorThemeMods.map((o) => `<option value="${safe(o.id)}" ${o.id === (s.appearance.theme || '') ? 'selected' : ''}>${safe(o.name || o.id)}</option>`).join('')}
+            ${s.appearance.theme && !colorThemeMods.some((o) => o.id === s.appearance.theme) ? `<option value="${safe(s.appearance.theme)}" selected>${safe(s.appearance.theme)}</option>` : ''}
           </select>
         </div>
         <div class="set-row set-actions" style="margin-top:14px">
@@ -754,7 +754,7 @@ async function renderSettings() {
     $('#setBgThemeRow').style.display = e.target.checked ? 'flex' : 'none';
   };
   $('#setBgStyle').onchange = (e) => window.saveSettings({ appearance: { bgStyle: e.target.value } });
-  $('#setBgTheme').onchange = (e) => window.saveSettings({ appearance: { bgTheme: e.target.value } });
+  $('#setBgTheme').onchange = (e) => window.saveSettings({ appearance: { btheme: e.target.value } });
   // styl wizualizera i czułość przełączają się na żywo (fx.js polluje settings)
   $('#setVizStyle').onchange = (e) => window.saveSettings({ appearance: { vizStyle: e.target.value } });
   $('#setVizSens').oninput = (e) => {
@@ -773,13 +773,13 @@ async function renderSettings() {
     window.saveSettings({ appearance: { playerTheme: e.target.value } });
     refreshSkinMods();
   };
-  $('#setAccentTheme').onchange = (e) => {
-    window.saveSettings({ appearance: { accentTheme: e.target.value } });
-    refreshAccentTheme();
+  $('#setTheme').onchange = (e) => {
+    window.saveSettings({ appearance: { theme: e.target.value } });
+    refreshTheme();
   };
   enhanceSelect($('#setQueueTheme'));
   enhanceSelect($('#setPlayerTheme'));
-  enhanceSelect($('#setAccentTheme'));
+  enhanceSelect($('#setTheme'));
   enhanceSelect($('#setLang'));
   enhanceSelect($('#setBgStyle'));
   enhanceSelect($('#setBgTheme'));
@@ -790,7 +790,7 @@ async function renderSettings() {
     try {
       const r = await ytmusic.mods?.import?.();
       if (!r || r.canceled) return;
-      if (r.ok) toast(`${t('modsImported')}: ${r.themes + r.anims + (r.vizs || 0) + (r.wthemes || 0)}`);
+      if (r.ok) toast(`${t('modsImported')}: ${r.bthemes + r.themes + r.anims + (r.vizs || 0) + (r.wthemes || 0) + (r.qthemes || 0) + (r.pthemes || 0)}`);
       else toast(r.errors?.[0] ? `${t('modsBadFile')}: ${r.errors[0]}` : t('modsNothingFound'));
       renderSettings();
     } catch (err) {
@@ -828,13 +828,16 @@ async function renderSettings() {
     if (!r.mods.length) { modHubList.innerHTML = `<div class="empty">${safe(t('modsHubEmpty'))}</div>`; return; }
     let installed = new Set();
     try { installed = new Set(((await ytmusic.mods?.list?.()) || []).map((m) => `${m.kind}:${m.id}`)); } catch (_) {}
-    const kindLabel = (k) => t({ theme: 'modsThemeKind', anim: 'modsAnimKind', viz: 'modsVizKind', wtheme: 'modsWthemeKind', qtheme: 'modsQthemeKind', ptheme: 'modsPthemeKind', ctheme: 'modsCthemeKind', lang: 'modsLangKind' }[k] || 'modsThemeKind');
+    // manifest v1: theme=bg, ctheme=accent; v2+: btheme=bg, theme=UI
+    const hubKind = (k) => (Number(r.version) >= 2 ? k : (k === 'theme' ? 'btheme' : k === 'ctheme' ? 'theme' : k));
+    const kindLabel = (k) => t({ theme: 'modsThemeKind', btheme: 'modsBthemeKind', anim: 'modsAnimKind', viz: 'modsVizKind', wtheme: 'modsWthemeKind', qtheme: 'modsQthemeKind', ptheme: 'modsPthemeKind', lang: 'modsLangKind' }[k] || 'modsThemeKind');
     const cb = Date.now();
     const shotUrl = (u) => `${u}${u.includes('?') ? '&' : '?'}v=${cb}`;
     modHubDlCards.clear();
     modHubList.innerHTML = `<div class="modhub-grid">${r.mods.map((m, i) => {
       const name = m.name || m.id || `mod ${i + 1}`;
-      const isInst = installed.has(`${m.kind}:${m.id}`);
+      const mk = hubKind(m.kind);
+      const isInst = installed.has(`${mk}:${m.id}`);
       return `
       <div class="mh-card">
         ${isInst ? `<span class="mh-badge">${safe(t('modsInstalled'))}</span>` : ''}
@@ -844,7 +847,7 @@ async function renderSettings() {
         <div class="mh-body">
           <div class="mh-info">
             <div class="mh-name">${safe(name)}</div>
-            <div class="mh-meta"><span>${safe(kindLabel(m.kind))}</span>${m.version ? `<span>v${safe(m.version)}</span>` : ''}${m.size ? `<span>${safe(m.size)}</span>` : ''}</div>
+            <div class="mh-meta"><span>${safe(kindLabel(mk))}</span>${m.version ? `<span>v${safe(m.version)}</span>` : ''}${m.size ? `<span>${safe(m.size)}</span>` : ''}</div>
             ${m.desc ? `<div class="mh-desc">${safe(m.desc)}</div>` : ''}
           </div>
           <button class="btn btn-primary btn-sm mh-get" data-i="${i}" data-url="${safe(m.url || '')}">${safe(t('modsGet'))}</button>
@@ -874,7 +877,7 @@ async function renderSettings() {
           const res = await ytmusic.mods.importUrl(m.url);
           card?.querySelector('.mh-prog')?.classList.remove('on');
           if (res?.ok) {
-            const n = res.themes + res.anims + (res.vizs || 0) + (res.wthemes || 0) + (res.qthemes || 0) + (res.pthemes || 0) + (res.cthemes || 0) + (res.langs || 0);
+            const n = (res.bthemes || 0) + (res.themes || 0) + res.anims + (res.vizs || 0) + (res.wthemes || 0) + (res.qthemes || 0) + (res.pthemes || 0) + (res.langs || 0);
             toast(`${t('modsImported')}: ${n}`);
             if (card && !card.querySelector('.mh-badge')) {
               card.insertAdjacentHTML('afterbegin', `<span class="mh-badge">${safe(t('modsInstalled'))}</span>`);
@@ -1957,49 +1960,139 @@ async function refreshSkinMods() {
   }
 }
 
-/* ---------- Motyw akcentu (mody JSON: mods/cthemes) ---------- */
-const ACCENT_VARS = ['--accent', '--accent-rgb', '--accent-hi', '--accent-hi-rgb', '--accent2', '--accent2-rgb', '--blue', '--blue-rgb', '--blue-2', '--blue2-rgb'];
+/* ---------- Motyw UI (mody JSON: mods/themes, legacy mods/cthemes) ---------- */
 const hexRgb = (hex) => {
-  const n = parseInt(hex.slice(1), 16);
+  let h = String(hex || '').trim();
+  if (!h.startsWith('#')) return null;
+  h = h.slice(1);
+  if (h.length === 3 || h.length === 4) h = h.slice(0, 3).split('').map((c) => c + c).join('');
+  if (h.length === 8) h = h.slice(0, 6);
+  if (!/^[0-9a-f]{6}$/i.test(h)) return null;
+  const n = parseInt(h, 16);
   return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
 };
+const colorToRgb = (value) => {
+  const v = String(value || '').trim();
+  const rgb = hexRgb(v);
+  if (rgb) return rgb;
+  const m = v.match(/^rgba?\(([^)]+)\)$/i);
+  if (!m) return null;
+  const parts = m[1].split(',').map((p) => parseFloat(p)).filter((n) => Number.isFinite(n));
+  if (parts.length < 3) return null;
+  return parts.slice(0, 3).map((n) => Math.max(0, Math.min(255, Math.round(n)))).join(',');
+};
+const normalizeHex = (value) => {
+  const v = String(value || '').trim();
+  if (!v.startsWith('#')) return null;
+  let h = v.slice(1);
+  if (h.length === 3 || h.length === 4) h = h.slice(0, 3).split('').map((c) => c + c).join('');
+  if (h.length === 8) h = h.slice(0, 6);
+  return /^[0-9a-f]{6}$/i.test(h) ? `#${h}` : null;
+};
 const shadeHex = (hex, f) => {
-  const n = parseInt(hex.slice(1), 16);
+  const n = parseInt(normalizeHex(hex)?.slice(1) || '0', 16);
   const c = (v) => Math.max(0, Math.min(255, Math.round(v + (f > 0 ? (255 - v) * f : v * f))));
   return `#${((c(n >> 16 & 255) << 16) | (c(n >> 8 & 255) << 8) | c(n & 255)).toString(16).padStart(6, '0')}`;
 };
-const HEX_RE = /^#[0-9a-f]{6}$/i;
-async function refreshAccentTheme() {
-  const want = window.getSettings?.().appearance?.accentTheme || '';
+const THEME_COLOR_ALIASES = {
+  primary: 'blue',
+  primary2: 'blue-2',
+  'primary-2': 'blue-2',
+  main: 'blue',
+  main2: 'blue-2',
+  'main-2': 'blue-2',
+  blue2: 'blue-2',
+  secondary: 'accent2',
+  'secondary-2': 'accent2',
+  'accent-2': 'accent2',
+  highlight: 'accent',
+  highlight2: 'accent-hi',
+  'highlight-2': 'accent-hi',
+  background: 'bg',
+  background2: 'bg-2',
+  'background-2': 'bg-2',
+};
+const cleanThemeKey = (key) => {
+  const k = String(key || '').trim().toLowerCase();
+  const alias = THEME_COLOR_ALIASES[k] || k;
+  return alias.replace(/[^a-z0-9_-]/g, '');
+};
+let appliedThemeVars = [];
+const clearThemeVars = () => {
   const r = document.documentElement.style;
-  let accent = null;
-  let accent2 = null;
-  if (want) {
-    try {
-      const mods = (await ytmusic.mods?.list?.()) || [];
-      const m = mods.find((x) => x.kind === 'ctheme' && x.id === want);
-      if (m) {
-        const j = JSON.parse((await ytmusic.mods.read(m.path)) || '{}');
-        if (HEX_RE.test(j.accent || '')) accent = j.accent;
-        if (HEX_RE.test(j.accent2 || '')) accent2 = j.accent2;
-      }
-    } catch (_) {}
+  appliedThemeVars.forEach((name) => r.removeProperty(name));
+  appliedThemeVars = [];
+};
+async function refreshTheme() {
+  clearThemeVars();
+  const want = window.getSettings?.().appearance?.theme || '';
+  if (!want) return;
+  let j = null;
+  try {
+    const mods = (await ytmusic.mods?.list?.()) || [];
+    const m = mods.find((x) => x.kind === 'theme' && x.id === want);
+    if (m) j = JSON.parse((await ytmusic.mods.read(m.path)) || 'null');
+  } catch (_) {}
+  if (!j || typeof j !== 'object') return;
+
+  const colors = {};
+  const legacy = { accent: 'accent', accent2: 'accent2', accentHi: 'accent-hi', 'accent-hi': 'accent-hi', primary: 'blue', primary2: 'blue-2', 'primary-2': 'blue-2', main: 'blue', main2: 'blue-2', 'main-2': 'blue-2' };
+  for (const [from, to] of Object.entries(legacy)) {
+    if (typeof j[from] === 'string' && j[from]) colors[to] = j[from];
   }
-  if (!accent) { ACCENT_VARS.forEach((k) => r.removeProperty(k)); return; }
-  const hi = shadeHex(accent, 0.35);
-  const a2 = accent2 || shadeHex(accent, 0.45);
-  const blue = shadeHex(accent, -0.18);
-  const blue2 = shadeHex(accent, 0.18);
-  r.setProperty('--accent', accent);
-  r.setProperty('--accent-rgb', hexRgb(accent));
-  r.setProperty('--accent-hi', hi);
-  r.setProperty('--accent-hi-rgb', hexRgb(hi));
-  r.setProperty('--accent2', a2);
-  r.setProperty('--accent2-rgb', hexRgb(a2));
-  r.setProperty('--blue', blue);
-  r.setProperty('--blue-rgb', hexRgb(blue));
-  r.setProperty('--blue-2', blue2);
-  r.setProperty('--blue2-rgb', hexRgb(blue2));
+  if (j.colors && typeof j.colors === 'object') {
+    for (const [k, v] of Object.entries(j.colors)) {
+      const key = cleanThemeKey(k);
+      if (key && typeof v === 'string' && v.trim()) colors[key] = v.trim();
+    }
+  }
+  const vars = {};
+  if (j.vars && typeof j.vars === 'object') {
+    for (const [k, v] of Object.entries(j.vars)) {
+      const name = String(k || '').trim();
+      if (name && v != null) vars[name.startsWith('--') ? name : `--${name}`] = String(v);
+    }
+  }
+  if (!Object.keys(colors).length && !Object.keys(vars).length) return;
+
+  // dokończ typowe pary kolorów, gdy mod podaje tylko jeden kolor
+  const accent = normalizeHex(colors.accent);
+  const blue = normalizeHex(colors.blue);
+  if (accent) {
+    colors['accent-hi'] ||= shadeHex(accent, 0.35);
+    colors.accent2 ||= shadeHex(accent, 0.45);
+  }
+  if (blue) {
+    colors['blue-2'] ||= shadeHex(blue, 0.18);
+    colors['blue-deep'] ||= shadeHex(blue, -0.28);
+    colors['blue-mid'] ||= shadeHex(blue, -0.12);
+  } else if (accent) {
+    colors.blue ||= shadeHex(accent, -0.18);
+    colors['blue-2'] ||= shadeHex(accent, 0.18);
+    colors['blue-deep'] ||= shadeHex(accent, -0.38);
+    colors['blue-mid'] ||= shadeHex(accent, -0.28);
+  }
+
+  const r = document.documentElement.style;
+  const setVar = (name, value) => {
+    const cssName = name.startsWith('--') ? name : `--${name}`;
+    r.setProperty(cssName, value);
+    appliedThemeVars.push(cssName);
+  };
+  for (const [key, value] of Object.entries(colors)) {
+    setVar(key, value);
+    if (key.endsWith('-rgb')) continue;
+    const rgb = colorToRgb(value);
+    if (rgb) {
+      setVar(`${key}-rgb`, rgb);
+      if (key === 'blue-2') setVar('blue2-rgb', rgb);
+      if (key === 'accent2') {
+        setVar('violet', value);
+        setVar('violet-rgb', rgb);
+      }
+    }
+  }
+  for (const [name, value] of Object.entries(vars)) setVar(name, value);
 }
 
 /* ---------- Edycja playlisty (własne playlisty na koncie) ---------- */
@@ -2472,12 +2565,12 @@ async function ensureLangPack() {
   ytmusic.mods?.onChanged?.(() => {
     window.__fxReloadMods?.();
     refreshSkinMods();
-    refreshAccentTheme();
+    refreshTheme();
     if (activeView === 'settings') renderSettings();
     ensureLangPack();
   });
   refreshSkinMods();
-  refreshAccentTheme();
+  refreshTheme();
   await ensureLangPack();
   const accountBox = $('#accountBox');
   accountBox?.classList.add('loading');

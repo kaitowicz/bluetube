@@ -268,9 +268,10 @@ ipcMain.on('mini:command', (_e, cmd) => {
   sendToMain('mini:command', cmd);
 });
 
-/* ---------- Mody: motywy (themes/*.json), animacje (anims/*.js), wizualizery (vizs/*.js), motywy widgetu (wthemes/*.css) ----------
+/* ---------- Mody: motywy tła (bthemes/*.json), motywy UI (themes/*.json), animacje (anims/*.js), wizualizery (vizs/*.js), motywy widgetu (wthemes/*.css) ----------
  * Dwa źródła: wbudowane mods/ przy main.js (shipped) i userData/mods (instalowane
- * z zipów). UserData ma pierwszeństwo przy kolizji id. */
+ * z zipów). UserData ma pierwszeństwo przy kolizji id.
+ * Legacy: themes/*.json z blobs/dust/stars/viz = btheme, cthemes/*.json = theme. */
 const userModsDir = path.join(app.getPath('userData'), 'mods');
 const builtinModsDir = path.join(__dirname, 'mods');
 const MOD_DIRS = [
@@ -278,30 +279,49 @@ const MOD_DIRS = [
   { root: userModsDir, priority: 1 },
 ];
 
+const isBgThemeJson = (j) => !!j && typeof j === 'object' && !!(j.blobs || j.dust || j.stars || j.viz);
+const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const HEX_COLOR_RE = /^#[0-9a-f]{3,8}$/i;
+const isColorThemeJson = (j) => !!j && typeof j === 'object' && (
+  (isObj(j.colors) && Object.keys(j.colors).length > 0)
+  || (isObj(j.vars) && Object.keys(j.vars).length > 0)
+  || HEX_COLOR_RE.test(j.accent || '')
+  || HEX_COLOR_RE.test(j.primary || '')
+  || HEX_COLOR_RE.test(j.main || '')
+);
+const jsonThemeKind = (j) => (isBgThemeJson(j) ? 'btheme' : isColorThemeJson(j) ? 'theme' : null);
+
 const scanMods = () => {
   const found = new Map(); // "kind:id" -> entry (późniejszy root nadpisuje)
   for (const { root, priority } of MOD_DIRS) {
-    for (const [dir, kind] of [['themes', 'theme'], ['anims', 'anim'], ['vizs', 'viz'], ['wthemes', 'wtheme'], ['qthemes', 'qtheme'], ['pthemes', 'ptheme'], ['cthemes', 'ctheme'], ['langs', 'lang']]) {
+    // kolejność ma znaczenie: legacy cthemes/themes ustępują nowym themes/bthemes
+    for (const [dir, kind] of [['cthemes', 'theme'], ['themes', 'theme'], ['bthemes', 'btheme'], ['anims', 'anim'], ['vizs', 'viz'], ['wthemes', 'wtheme'], ['qthemes', 'qtheme'], ['pthemes', 'ptheme'], ['langs', 'lang']]) {
       const abs = path.join(root, dir);
       let files = [];
       try { files = fs.readdirSync(abs); } catch (_) { continue; }
-      const wantExt = { theme: '.json', anim: '.js', viz: '.js', wtheme: '.css', qtheme: '.css', ptheme: '.css', ctheme: '.json', lang: '.json' }[kind];
+      const wantExt = { theme: '.json', btheme: '.json', anim: '.js', viz: '.js', wtheme: '.css', qtheme: '.css', ptheme: '.css', lang: '.json' }[kind];
       for (const f of files) {
         const ext = path.extname(f).toLowerCase();
         if (ext !== wantExt) continue;
         const id = path.basename(f, ext);
         if (!/^[\w-]+$/.test(id)) continue;
         const filePath = path.join(abs, f);
-        let name = id;
-        if (kind === 'theme' || kind === 'lang' || kind === 'ctheme') {
-          try { name = JSON.parse(fs.readFileSync(filePath, 'utf8')).name || id; } catch (_) {}
-        } else if (kind === 'wtheme' || kind === 'qtheme' || kind === 'ptheme') {
+        let parsed = null;
+        if (kind === 'theme' || kind === 'btheme' || kind === 'lang') {
+          try { parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')); } catch (_) {}
+        }
+        let actualKind = kind;
+        if (dir === 'cthemes' || dir === 'themes' || dir === 'bthemes') {
+          actualKind = jsonThemeKind(parsed) || kind;
+        }
+        let name = parsed?.name || id;
+        if (!parsed && (kind === 'wtheme' || kind === 'qtheme' || kind === 'ptheme')) {
           // nazwa z opcjonalnego markera /* name: ... */ na początku pliku
           try {
             name = fs.readFileSync(filePath, 'utf8').slice(0, 400).match(/\/\*\s*name\s*:\s*([^*]+?)\s*\*\//)?.[1]?.trim() || id;
           } catch (_) {}
         }
-        found.set(`${kind}:${id}`, { kind, id, name, path: filePath, priority });
+        found.set(`${actualKind}:${id}`, { kind: actualKind, id, name, path: filePath, priority });
       }
     }
   }
@@ -330,12 +350,13 @@ const unzipTo = async (zipPath, destDir) => {
   ]);
 };
 
-const collectModFiles = (dir, out = { themes: [], anims: [], vizs: [], wthemes: [], qthemes: [], pthemes: [], cthemes: [], langs: [] }) => {
+const collectModFiles = (dir, out = { bthemes: [], themes: [], anims: [], vizs: [], wthemes: [], qthemes: [], pthemes: [], cthemes: [], langs: [] }) => {
   let entries = [];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return out; }
   for (const e of entries) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) collectModFiles(p, out);
+    else if (e.isFile() && /(^|[\\/])bthemes[\\/][^\\/]+\.json$/i.test(p)) out.bthemes.push(p);
     else if (e.isFile() && /(^|[\\/])themes[\\/][^\\/]+\.json$/i.test(p)) out.themes.push(p);
     else if (e.isFile() && /(^|[\\/])anims[\\/][^\\/]+\.js$/i.test(p)) out.anims.push(p);
     else if (e.isFile() && /(^|[\\/])vizs[\\/][^\\/]+\.js$/i.test(p)) out.vizs.push(p);
@@ -349,7 +370,7 @@ const collectModFiles = (dir, out = { themes: [], anims: [], vizs: [], wthemes: 
 };
 
 const importModZip = async (zipPath) => {
-  const result = { ok: true, themes: 0, anims: 0, vizs: 0, wthemes: 0, qthemes: 0, pthemes: 0, cthemes: 0, langs: 0, errors: [] };
+  const result = { ok: true, bthemes: 0, themes: 0, anims: 0, vizs: 0, wthemes: 0, qthemes: 0, pthemes: 0, langs: 0, errors: [] };
   const tmp = path.join(os.tmpdir(), `bluetube-mods-${Date.now()}`);
   try {
     await unzipTo(zipPath, tmp);
@@ -362,6 +383,21 @@ const importModZip = async (zipPath) => {
         version: toml.match(/^version\s*=\s*"([^"]+)"/m)?.[1] || null,
       };
     } catch (_) {}
+    const installThemeJson = (src) => {
+      const destName = path.basename(src);
+      try {
+        const j = JSON.parse(fs.readFileSync(src, 'utf8'));
+        const kind = jsonThemeKind(j);
+        if (!kind) throw new Error('nie rozpoznano palety (btheme/theme)');
+        const dirName = kind === 'btheme' ? 'bthemes' : 'themes';
+        const destDir = path.join(userModsDir, dirName);
+        fs.mkdirSync(destDir, { recursive: true });
+        fs.copyFileSync(src, path.join(destDir, destName));
+        result[dirName]++;
+      } catch (err) {
+        result.errors.push(`${destName}: ${err.message}`);
+      }
+    };
     const install = (kind, dirName, list) => {
       const destDir = path.join(userModsDir, dirName);
       fs.mkdirSync(destDir, { recursive: true });
@@ -369,15 +405,10 @@ const importModZip = async (zipPath) => {
         const dest = path.join(destDir, path.basename(src));
         try {
           const srcText = fs.readFileSync(src, 'utf8');
-          if (kind === 'theme') JSON.parse(srcText);
-          else if (kind === 'anim' && !srcText.includes('drawMod_')) throw new Error('brak drawMod_');
+          if (kind === 'anim' && !srcText.includes('drawMod_')) throw new Error('brak drawMod_');
           else if (kind === 'viz' && !srcText.includes('drawViz_')) throw new Error('brak drawViz_');
           else if (kind === 'wtheme' && !srcText.includes('data-theme')) throw new Error('brak data-theme');
           else if ((kind === 'qtheme' || kind === 'ptheme') && !srcText.includes('{')) throw new Error('brak reguł CSS');
-          else if (kind === 'ctheme') {
-            const j = JSON.parse(srcText);
-            if (!/^#[0-9a-f]{6}$/i.test(j.accent || '')) throw new Error('brak pola accent (#rrggbb)');
-          }
           else if (kind === 'lang') {
             const j = JSON.parse(srcText);
             if (!j || typeof j.strings !== 'object' || !j.strings) throw new Error('brak obiektu strings');
@@ -389,15 +420,15 @@ const importModZip = async (zipPath) => {
         }
       }
     };
-    install('theme', 'themes', files.themes);
+    // legacy themes/cthemes normalizujemy do bthemes/themes po treści JSON
+    [...files.cthemes, ...files.themes, ...files.bthemes].forEach(installThemeJson);
     install('anim', 'anims', files.anims);
     install('viz', 'vizs', files.vizs);
     install('wtheme', 'wthemes', files.wthemes);
     install('qtheme', 'qthemes', files.qthemes);
     install('ptheme', 'pthemes', files.pthemes);
-    install('ctheme', 'cthemes', files.cthemes);
     install('lang', 'langs', files.langs);
-    if (!result.themes && !result.anims && !result.vizs && !result.wthemes && !result.qthemes && !result.pthemes && !result.cthemes && !result.langs) result.ok = false;
+    if (!result.bthemes && !result.themes && !result.anims && !result.vizs && !result.wthemes && !result.qthemes && !result.pthemes && !result.langs) result.ok = false;
   } catch (err) {
     result.ok = false;
     result.errors.push(err.message || String(err));
@@ -433,7 +464,7 @@ ipcMain.handle('mods:hub', async () => {
       const res = await net.fetch(url, { signal: AbortSignal.timeout(10000) });
       if (!res.ok) { lastErr = `HTTP ${res.status}`; continue; }
       const j = await res.json();
-      return { ok: true, mods: Array.isArray(j?.mods) ? j.mods : [] };
+      return { ok: true, version: Number(j?.version) || 1, mods: Array.isArray(j?.mods) ? j.mods : [] };
     } catch (err) {
       lastErr = String(err?.message || err);
     }

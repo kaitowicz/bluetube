@@ -10,7 +10,7 @@
   // w Ustawieniach nie wymaga przeładowania okna; viz/cracks wymagają reloadu
   let BG_ON = fxCfg.appearance?.bg !== false;
   let BG_STYLE = fxCfg.appearance?.bgStyle || 'aurora';
-  let BG_THEME = fxCfg.appearance?.bgTheme || 'ocean';
+  let BG_THEME = fxCfg.appearance?.btheme || fxCfg.appearance?.bgTheme || 'ocean';
   let VIZ_STYLE = fxCfg.appearance?.vizStyle || 'bars';
   let VIZ_SENS = (fxCfg.appearance?.vizSensitivity ?? 100) / 100;
   let bgPoll = -1;
@@ -21,7 +21,7 @@
 
   /* ================= ambient background — silnik modów =================
    * Motywy (palety) i animacje tła to pliki modów:
-   *   mods/themes/<id>.json — { id, name, blobs, dust, stars, viz }
+   *   mods/bthemes/<id>.json — { id, name, blobs, dust, stars, viz }
    *   mods/anims/<id>.js   — drawMod_<id>(t, ctx, env) [+ resetMod_<id>(env)]
    *   mods/vizs/<id>.js    — drawViz_<id>(t, ctx, env) [+ resetViz_<id>(env)]
    * env = { W, H, DPR, mouse:{x,y}, theme:()=>paleta }
@@ -79,7 +79,7 @@
       let src = null;
       try { src = await window.ytmusic.mods.read(m.path); } catch (_) {}
       if (src == null) return;
-      if (m.kind === 'theme') {
+      if (m.kind === 'btheme') {
         try {
           const j = JSON.parse(src);
           THEMES[m.id] = normalizeTheme(j);
@@ -155,8 +155,9 @@
     BG_STYLE = a.bgStyle || 'aurora';
     VIZ_STYLE = a.vizStyle || 'bars';
     VIZ_SENS = (a.vizSensitivity ?? 100) / 100;
-    if (a.bgTheme && a.bgTheme !== BG_THEME) {
-      BG_THEME = a.bgTheme;
+    const nextBtheme = a.btheme || a.bgTheme;
+    if (nextBtheme && nextBtheme !== BG_THEME) {
+      BG_THEME = nextBtheme;
       // paleta zmienia się na żywo — reset cząstek zależnych od kolorów
       resetAllAnims();
     }
