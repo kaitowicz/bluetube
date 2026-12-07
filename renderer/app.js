@@ -298,7 +298,9 @@ function bindQueueRows(tracks, root = content, plCtx = null) {
       if (e.target.closest('.row-add')) { addToQueue(item); return; }
       if (e.target.closest('.row-more')) { openTrackMenu(item, undefined, undefined, e.target.closest('.row-more'), plCtx); return; }
       flashEl(el);
-      const idx = tracks.findIndex((t) => (t.videoId || '') === (item.videoId || ''));
+      // videoId może być pusty (pobrane pliki) — klucz: videoId > localUrl > tytuł+artysta
+      const keyOf = (x) => x?.videoId || x?.localUrl || `${x?.title}|${artistOf(x)}`;
+      const idx = tracks.findIndex((t) => keyOf(t) === keyOf(item));
       playQueue(tracks, idx < 0 ? 0 : idx);
     };
     el.oncontextmenu = (e) => {
@@ -975,7 +977,9 @@ function paintSearch(query, results, filter = '') {
   });
   bindQueueRows(songs);
   content.querySelectorAll('.card-grid [data-item]').forEach((el) => {
-    el.onclick = () => {
+    el.onclick = (e) => {
+      const art = e.target.closest('.artist-link');
+      if (art) { openItem({ channelId: art.dataset.artist, title: art.textContent }); return; }
       const item = JSON.parse(decodeURIComponent(el.dataset.item));
       if (item.videoId) flashEl(el);
       openItem(item);
@@ -1121,7 +1125,9 @@ async function trackInfo(videoId) {
 }
 
 function isCurrent(item) {
-  return state.current && item.videoId && item.videoId === state.current.videoId;
+  if (!state.current) return false;
+  if (item.videoId) return item.videoId === state.current.videoId;
+  return !!(item.localUrl && item.localUrl === state.current.localUrl);
 }
 
 function fmt(sec) {
@@ -1155,6 +1161,7 @@ let loadSeq = 0;
 let pendingLoads = 0;
 let lastSwitchAt = 0;
 let noSwitchFx = false;
+let loadFailStreak = 0; // kolejne nieudane próby odtwarzania — chroni przed zapętlaniem przy awarii całej kolejki
 const switchReady = () => performance.now() - lastSwitchAt >= SWITCH_COOLDOWN_MS;
 
 function showSwitchUI(prev, cur) {
@@ -1209,6 +1216,7 @@ async function loadCurrent() {
     clearTimeout(switchTimer);
     if (seq !== loadSeq) { nextEl.pause(); return; }
     audio = nextEl;
+    loadFailStreak = 0;
     xfadeBar.classList.add('hidden');
     if (item.videoId) ytmusic.trackPlay?.(item.videoId).catch(() => {});
 
@@ -1234,7 +1242,12 @@ async function loadCurrent() {
     xfadeBar.classList.add('hidden');
     document.querySelector('.player').classList.remove('loading');
     toast(err.message || t('couldNotPlay'));
-    if (seq === loadSeq) next();
+    // auto=true omija cooldown — ostatni przełącz właśnie wystartował
+    if (seq === loadSeq) {
+      loadFailStreak++;
+      if (loadFailStreak < Math.max(1, state.queue.length)) next(true);
+      else { audio.pause(); updatePlayIcon(); loadFailStreak = 0; }
+    }
     return;
   } finally {
     pendingLoads--;
@@ -1645,13 +1658,15 @@ function renderQueue() {
       const targetItem = state.queue[Number(el.dataset.i)];
       const r = el.getBoundingClientRect();
       const after = e.clientY > r.top + r.height / 2;
-      const curId = state.queue[state.index]?.videoId;
+      const curItem = state.current;
       const [moved] = state.queue.splice(dragIndex, 1);
       let to = state.queue.indexOf(targetItem);
       if (to < 0) to = state.queue.length;
       else if (after) to += 1;
       state.queue.splice(to, 0, moved);
-      state.index = curId ? state.queue.findIndex((t) => t.videoId === curId) : -1;
+      // track po referencji obiektu — działa też dla utworów bez videoId (np. pobrane pliki)
+      const ni = curItem ? state.queue.indexOf(curItem) : -1;
+      if (ni >= 0) state.index = ni;
       justDragged = true;
       setTimeout(() => { justDragged = false; }, 0);
       renderQueue();
@@ -2158,7 +2173,7 @@ const streamUrlFresh = (url) => {
 
 const persistState = () => {
   try {
-    if (!state.current?.videoId) { localStorage.removeItem(STORE_KEY); return; }
+    if (!state.current) { localStorage.removeItem(STORE_KEY); return; }
     localStorage.setItem(STORE_KEY, JSON.stringify({
       queue: state.queue.map((t) => ({
         videoId: t.videoId, title: t.title, artist: artistOf(t),

@@ -5,25 +5,27 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>bluetube mini</title>
   <link rel="stylesheet" href="mini.css" />
+  <script src="settings.js"></script>
+  <script src="i18n.js"></script>
 </head>
 <body>
   <div class="mini">
-    <img id="art" class="art" src="icon.png" alt="" title="Pokaż pełne okno" />
+    <img id="art" class="art" src="icon.png" alt="" data-i18n-title="miniShow" title="Pokaż pełne okno" />
     <div class="body">
       <div class="meta">
         <strong id="title">bluetube music</strong>
-        <small id="artist">Mini player</small>
+        <small id="artist" data-i18n="miniPlayer">Mini player</small>
       </div>
       <div class="controls">
-        <button id="prev" class="ctrl" title="Poprzedni">⏮</button>
-        <button id="play" class="ctrl play" title="Odtwórz/Pauza">▶</button>
-        <button id="next" class="ctrl" title="Następny">⏭</button>
+        <button id="prev" class="ctrl" data-i18n-title="prev" title="Poprzedni">⏮</button>
+        <button id="play" class="ctrl play" data-i18n-title="playPause" title="Odtwórz/Pauza">▶</button>
+        <button id="next" class="ctrl" data-i18n-title="next" title="Następny">⏭</button>
       </div>
-      <div id="progress" class="progress" title="Przewiń"><div id="fill" class="fill"></div></div>
+      <div id="progress" class="progress" data-i18n-title="miniSeek" title="Przewiń"><div id="fill" class="fill"></div></div>
     </div>
     <div class="side">
-      <button id="restore" class="side-btn" title="Pełne okno">⤢</button>
-      <button id="close" class="side-btn" title="Zamknij">✕</button>
+      <button id="restore" class="side-btn" data-i18n-title="miniRestore" title="Pełne okno">⤢</button>
+      <button id="close" class="side-btn" data-i18n-title="close" title="Zamknij">✕</button>
     </div>
   </div>
   <script src="mini.js"></script>
