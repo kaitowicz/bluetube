@@ -30,14 +30,14 @@ function render(state) {
   applyOpts(state?.opts);
   if (!state || state.clear) {
     titleEl.textContent = 'bluetube music';
-    artistEl.textContent = window.LANG === 'en' ? 'Nothing playing' : 'Nic nie jest odtwarzane';
+    artistEl.textContent = window.t ? window.t('nothingPlaying') : 'Nic nie jest odtwarzane';
     if (currentArt !== 'icon.png') { art.src = 'icon.png'; currentArt = 'icon.png'; }
     playBtn.textContent = '▶';
     fill.style.width = '0%';
     duration = 0;
     return;
   }
-  titleEl.textContent = state.title || 'Bez tytułu';
+  titleEl.textContent = state.title || (window.t ? window.t('untitled') : 'Bez tytułu');
   artistEl.textContent = state.artist || '';
   const nextArt = state.art || 'icon.png';
   if (nextArt !== currentArt) { art.src = nextArt; currentArt = nextArt; }

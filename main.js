@@ -47,7 +47,7 @@ const saveUi = (patch) => {
 };
 let visitorDataPromise;
 const getVisitorData = () => {
-  visitorDataPromise ||= net.fetch('https://music.youtube.com', { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36' } })
+  visitorDataPromise ||= net.fetch('https://music.youtube.com', { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36' } })
     .then(async (res) => {
       const html = await res.text();
       return extractVisitorData(html) || html.match(/["']VISITOR_DATA["']\s*:\s*["']([^"']+)["']/)?.[1] || 'test';
@@ -107,9 +107,15 @@ const npHandler = (req, res) => {
     res.end(css);
     return;
   }
-  const rel = url.pathname === '/' ? 'nowplaying.html' : decodeURIComponent(url.pathname.slice(1));
-  const fp = path.normalize(path.join(__dirname, 'renderer', rel));
-  if (!fp.startsWith(path.join(__dirname, 'renderer')) || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
+  let rel;
+  try {
+    rel = url.pathname === '/' ? 'nowplaying.html' : decodeURIComponent(url.pathname.slice(1));
+  } catch (_) {
+    res.writeHead(400); res.end(); return;
+  }
+  const rootDir = path.join(__dirname, 'renderer');
+  const fp = path.normalize(path.join(rootDir, rel));
+  if (!fp.startsWith(rootDir + path.sep) || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
     res.writeHead(404); res.end(); return;
   }
   res.writeHead(200, { 'Content-Type': npMime[path.extname(fp)] || 'application/octet-stream' });
@@ -524,6 +530,7 @@ const isNewerVersion = (a, b) => {
 const checkVersionStatus = async () => {
   try {
     const res = await net.fetch(`${VERSION_INFO_URL}?t=${Date.now()}`, {
+      signal: AbortSignal.timeout(8000),
       headers: { 'User-Agent': 'bluetube-music', 'Cache-Control': 'no-cache' },
     });
     if (!res.ok) return { ok: true };
@@ -993,9 +1000,10 @@ ipcMain.handle('yt:downloads', () => {
     .sort((a, b) => b.mtime - a.mtime);
 });
 ipcMain.handle('yt:download-delete', (_e, file) => {
-  const dir = downloadsDir();
-  if (!file || !file.startsWith(dir + path.sep)) throw new Error('Nieprawidłowa ścieżka');
-  shell.trashItem(file);
+  const dir = path.resolve(downloadsDir());
+  const fp = path.resolve(String(file || ''));
+  if (!fp.startsWith(dir + path.sep) || !fs.existsSync(fp)) throw new Error('Nieprawidłowa ścieżka');
+  shell.trashItem(fp);
   return true;
 });
 ipcMain.handle('yt:downloads-open', () => {
@@ -1005,9 +1013,20 @@ ipcMain.handle('yt:downloads-open', () => {
 });
 ipcMain.handle('yt:history', () => safeCall(async () => (await client()).getHistory().then((items) => items.slice(0, 60).map(simplify))));
 const streamCache = new Map();
+// googlevideo URL-e wygasają (param expire) — cache'ujemy z TTL ~5h albo do expire z linku
+const STREAM_CACHE_TTL_MS = 5 * 60 * 60 * 1000;
+const streamCacheFresh = (videoId) => {
+  const e = streamCache.get(videoId);
+  if (!e) return null;
+  const expMs = e.exp ? e.exp * 1000 : e.at + STREAM_CACHE_TTL_MS;
+  if (Date.now() > expMs - 60000) { streamCache.delete(videoId); return null; }
+  return e.url;
+};
 const cacheStream = (videoId, url) => {
   if (streamCache.size > 60) streamCache.delete(streamCache.keys().next().value);
-  streamCache.set(videoId, url);
+  let exp = 0;
+  try { exp = Number(new URL(url).searchParams.get('expire')) || 0; } catch (_) {}
+  streamCache.set(videoId, { url, at: Date.now(), exp });
 };
 const getStreamUrl = async (videoId, args) => {
   const watchUrl = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
@@ -1024,7 +1043,8 @@ const getStreamUrl = async (videoId, args) => {
 };
 ipcMain.handle('yt:stream', async (_e, videoId) => {
   try {
-    if (streamCache.has(videoId)) return streamCache.get(videoId);
+    const cached = streamCacheFresh(videoId);
+    if (cached) return cached;
     let audioUrl;
     try {
       audioUrl = await getStreamUrl(videoId, ['--extractor-args', 'youtube:player_client=android']);
@@ -1039,7 +1059,7 @@ ipcMain.handle('yt:stream', async (_e, videoId) => {
 });
 ipcMain.handle('yt:stream-prefetch', async (_e, videoId) => {
   try {
-    if (!videoId || streamCache.has(videoId)) return true;
+    if (!videoId || streamCacheFresh(videoId)) return true;
     let audioUrl;
     try {
       audioUrl = await getStreamUrl(videoId, ['--extractor-args', 'youtube:player_client=android']);
