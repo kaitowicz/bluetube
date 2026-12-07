@@ -1011,7 +1011,10 @@ ipcMain.handle('yt:downloads-open', () => {
   shell.openPath(downloadsDir());
   return true;
 });
-ipcMain.handle('yt:history', () => safeCall(async () => (await client()).getHistory().then((items) => items.slice(0, 60).map(simplify))));
+ipcMain.handle('yt:history', () => safeCall(async () => {
+  const items = await (await client()).getHistory();
+  return (Array.isArray(items) ? items : []).slice(0, 60).map(simplify);
+}));
 const streamCache = new Map();
 // googlevideo URL-e wygasają (param expire) — cache'ujemy z TTL ~5h albo do expire z linku
 const STREAM_CACHE_TTL_MS = 5 * 60 * 60 * 1000;
