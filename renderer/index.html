@@ -18,7 +18,12 @@
       <button id="tbFwd" class="tb-btn" data-i18n-title="navFwd" title="Dalej">›</button>
       <button id="tbMin" class="tb-btn" data-i18n-title="minimize" title="Minimalizuj">–</button>
       <button id="tbMax" class="tb-btn" data-i18n-title="maximize" title="Maksymalizuj">▢</button>
-      <button id="tbClose" class="tb-btn tb-close" data-i18n-title="closeWin" title="Zamknij">✕</button>
+      <div class="tb-close-wrap">
+        <button id="tbClose" class="tb-btn tb-close" data-i18n-title="closeWin" title="Zamknij">✕</button>
+        <div class="tb-exit-menu">
+          <button id="tbQuit" class="tb-exit-btn tb-quit" data-i18n-title="quitApp" title="Wyłącz"><span>⏻</span></button>
+        </div>
+      </div>
     </div>
   </div>
   <div class="app">
@@ -90,8 +95,8 @@
     <div class="player-track">
       <img id="art" class="player-art" alt="" />
       <div class="player-meta">
-        <strong id="title" data-i18n="chooseMusic">Wybierz muzykę</strong>
-        <small id="artist" data-i18n="libraryAwaits">Twoja biblioteka czeka</small>
+        <strong id="title" data-i18n="chooseMusic">Wznawianie…</strong>
+        <small id="artist" data-i18n="libraryAwaits"></small>
       </div>
       <button id="likeBtn" class="icon-btn small" data-i18n-title="like" title="Polub"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg></button>
       <button id="dislikeBtn" class="icon-btn small" data-i18n-title="dislike" title="Nie lubię"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4.31v9.38a2.31 2.31 0 0 1-2.33 2.31H17"/></svg></button>
@@ -108,7 +113,7 @@
       </div>
       <div class="player-progress">
         <span id="currentTime">0:00</span>
-        <div id="progressBar" class="progress"><div id="progressFill" class="progress-fill"></div></div>
+        <div id="progressBar" class="progress"><div id="progressBuffer" class="progress-buffer"></div><div id="progressFill" class="progress-fill"></div></div>
         <span id="duration">0:00</span>
       </div>
       <canvas id="viz" class="viz" aria-hidden="true"></canvas>
@@ -147,6 +152,21 @@
       <div class="modal-actions">
         <button id="logoutCancel" class="btn btn-ghost" data-i18n="cancel">Anuluj</button>
         <button id="logoutConfirm" class="btn btn-danger" data-i18n="confirmLogout">Tak, wyloguj</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="updateModal" class="modal hidden">
+    <div class="modal-backdrop"></div>
+    <div class="modal-box">
+      <div class="modal-icon update-icon">⟳</div>
+      <h3 id="updateModalTitle" data-i18n="updateAvailableTitle">Dostępna aktualizacja</h3>
+      <p id="updateModalText"></p>
+      <div id="updateModalNotes" class="update-notes hidden"></div>
+      <div class="update-prog"><i id="updateProgFill"></i></div>
+      <div class="modal-actions">
+        <button id="updateLater" class="btn btn-ghost" data-i18n="later">Później</button>
+        <button id="updateAction" class="btn btn-primary" data-i18n="updateDownloadBtn">Pobierz</button>
       </div>
     </div>
   </div>

@@ -1,0 +1,32 @@
+{
+  "id": "frost",
+  "name": "Frost",
+  "colors": {
+    "bg": "#030b18",
+    "bg-2": "#06182b",
+    "bg-3": "#04101f",
+    "bg-4": "#020a14",
+    "surface": "#0a2038",
+    "panel": "rgba(9,24,44,.55)",
+    "panel-2": "rgba(13,34,60,.6)",
+    "panel-3": "#1d4670",
+    "inset": "#071527",
+    "row": "#0c2438",
+    "thumb": "#0e2c4a",
+    "elevated": "#081a2e",
+    "field": "#020c18",
+    "text": "#eaf6ff",
+    "muted": "#93bde0",
+    "faint": "#5f86ad",
+    "blue": "#45aaf5",
+    "blue-2": "#7cc7ff",
+    "blue-deep": "#1e4fb8",
+    "blue-mid": "#2f6fe0",
+    "accent": "#7dd3fc",
+    "accent-hi": "#bae6fd",
+    "accent2": "#5eead4",
+    "danger": "#ff7a90",
+    "orange": "#fb923c",
+    "success": "#34d399"
+  }
+}

@@ -837,7 +837,10 @@ async function renderSettings() {
     modHubList.innerHTML = `<div class="modhub-grid">${r.mods.map((m, i) => {
       const name = m.name || m.id || `mod ${i + 1}`;
       const mk = hubKind(m.kind);
-      const isInst = installed.has(`${mk}:${m.id}`);
+      // w paczce nazwa pliku to m.id bez prefiksu kind (np. theme-bmw -> bmw.json),
+      // więc sprawdzamy oba warianty klucza "kind:id"
+      const stripPrefix = (id) => String(id || '').replace(new RegExp(`^(${mk}|${m.kind})-`), '');
+      const isInst = installed.has(`${mk}:${m.id}`) || installed.has(`${mk}:${stripPrefix(m.id)}`);
       return `
       <div class="mh-card">
         ${isInst ? `<span class="mh-badge">${safe(t('modsInstalled'))}</span>` : ''}
@@ -1234,6 +1237,7 @@ async function loadCurrent() {
     $('#duration').textContent = durOf(item) || '0:00';
     $('#currentTime').textContent = '0:00';
     $('#progressFill').style.width = '0%';
+    $('#progressBuffer').style.width = '0%';
     updateLikeBtn();
     setupMarquee($('#title'), item.title || t('untitled'));
     setupMarquee($('#artist'), artistOf(item));
@@ -1414,6 +1418,10 @@ let lastMiniSync = 0;
   if (now - lastUiTick > 250) {
     lastUiTick = now;
     $('#currentTime').textContent = fmt(audio.currentTime);
+    const buf = audio.buffered;
+    if (buf && buf.length && audio.duration) {
+      $('#progressBuffer').style.width = `${Math.min(100, (buf.end(buf.length - 1) / audio.duration) * 100)}%`;
+    }
     highlightLyric();
   }
   if (now - lastMiniSync > 500) { lastMiniSync = now; syncMini(); }
@@ -1705,7 +1713,7 @@ function renderQueue() {
   });
 }
 
-$('#queueToggle').onclick = () => queuePanel.classList.toggle('hidden');
+$('#queueToggle').onclick = () => { queuePanel.classList.toggle('hidden'); fitSkinPanels(); };
 $('#queueSelect').onclick = () => setQSelMode(!qSelMode);
 $('#qsDone').onclick = () => setQSelMode(false);
 $('#qsPlaylist').onclick = () => {
@@ -1866,6 +1874,72 @@ ytmusic.onDlProgress?.(({ pct }) => {
   if (pct < 100) toast(`${t('downloading')} ${Math.floor(pct)}%`);
 });
 
+// auto-update — modal z postępem pobierania + status w pasku tytułu
+(() => {
+  const modal = $('#updateModal');
+  const tbTitle = document.querySelector('.tb-title');
+  if (!modal || !ytmusic.update?.onEvent) return;
+  const titleEl = $('#updateModalTitle');
+  const textEl = $('#updateModalText');
+  const fill = $('#updateProgFill');
+  const actionBtn = $('#updateAction');
+  const notesEl = $('#updateModalNotes');
+  let phase = 'available';
+  let version = '';
+  let notes = '';
+  let percent = 0;
+  const hide = () => {
+    modal.classList.add('hidden');
+    if (tbTitle) tbTitle.textContent = 'bluetube music';
+  };
+  const render = () => {
+    notesEl.textContent = notes ? `${t('updateWhatsNew')}\n${notes}` : '';
+    notesEl.classList.toggle('hidden', !notes);
+    if (phase === 'available') {
+      titleEl.textContent = t('updateAvailableTitle');
+      textEl.textContent = t('updateAvailableText', { v: version });
+      fill.style.width = '0%';
+      actionBtn.textContent = t('updateDownloadBtn');
+      actionBtn.disabled = false;
+    } else if (phase === 'downloading') {
+      titleEl.textContent = t('updateAvailableTitle');
+      textEl.textContent = `${t('updateDownloadingText', { v: version })} ${percent}%`;
+      actionBtn.textContent = t('updateDownloadBtn');
+      actionBtn.disabled = true;
+    } else {
+      titleEl.textContent = t('updateDownloadedTitle');
+      textEl.textContent = t('updateDownloadedText', { v: version });
+      fill.style.width = '100%';
+      actionBtn.textContent = t('updateInstallBtn');
+      actionBtn.disabled = false;
+    }
+  };
+  const show = () => { modal.classList.remove('hidden'); render(); };
+  actionBtn.onclick = async () => {
+    if (phase === 'downloaded') { await ytmusic.update.install?.(); return; }
+    actionBtn.disabled = true;
+    const ok = await ytmusic.update.download?.();
+    if (!ok) { actionBtn.disabled = false; toast(t('error')); }
+  };
+  $('#updateLater').onclick = hide;
+  modal.querySelector('.modal-backdrop').onclick = hide;
+  ytmusic.update.onEvent((s) => {
+    if (s.status === 'available') {
+      phase = 'available'; version = s.version || ''; notes = s.notes || ''; percent = 0; show();
+    } else if (s.status === 'downloading') {
+      phase = 'downloading'; percent = s.percent || 0;
+      if (tbTitle) tbTitle.textContent = t('updateDownloading', { pct: percent });
+      if (!modal.classList.contains('hidden')) { fill.style.width = `${percent}%`; render(); }
+    } else if (s.status === 'downloaded') {
+      phase = 'downloaded'; version = s.version || version;
+      if (tbTitle) tbTitle.textContent = t('updateReady');
+      show();
+    } else if (s.status === 'idle') {
+      hide();
+    }
+  });
+})();
+
 // modhub — pasek postępu pobierania paczki + oznaczenie "zainstalowano"
 const modHubDlCards = new Map(); // url -> { btn, prog, fill, card }
 ytmusic.onModDlProgress?.(({ url, pct }) => {
@@ -1958,6 +2032,29 @@ async function refreshSkinMods() {
     if (!el) { el = document.createElement('style'); el.id = styleId; document.head.appendChild(el); }
     el.textContent = css;
   }
+  fitSkinPanels();
+}
+
+// auto-dopasowanie do motywu: kolejka — jeśli motyw poszerza zawartość ponad
+// szerokość panelu (np. queue-list 320px w panelu 300px), panel sam rośnie;
+// player — jeśli treść jest wyższa niż ustawiona wysokość, przechodzi na auto.
+function fitSkinPanels() {
+  const panel = queuePanel;
+  const player = document.querySelector('.player');
+  panel.style.width = '';
+  if (player) player.style.height = '';
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    try {
+      if (!panel.classList.contains('hidden')) {
+        const need = Math.max(
+          panel.querySelector('.queue-head')?.offsetWidth || 0,
+          panel.querySelector('.queue-list')?.offsetWidth || 0,
+        );
+        if (need > panel.clientWidth + 2) panel.style.width = `${need + 2}px`;
+      }
+      if (player && player.scrollHeight - player.clientHeight > 2) player.style.height = 'auto';
+    } catch (_) {}
+  }));
 }
 
 /* ---------- Motyw UI (mody JSON: mods/themes, legacy mods/cthemes) ---------- */
@@ -2400,18 +2497,38 @@ const setAccount = (account) => {
   if (photo) avatar.innerHTML = `<img src="${safe(photo)}" alt="" />`;
   else avatar.textContent = name[0].toUpperCase();
   $('#loginBtn').textContent = account ? t('logout') : t('login');
+  $('#loginBtn').disabled = false;
   state.loggedIn = !!account;
   state.userName = account ? name : '';
+  // setAccount może dojechać po kliknięciu „Zaloguj" (fetch konta z opóźnieniem)
+  // — nie może zgasić stanu „Logowanie…"
+  if (loginWaiting) {
+    $('#accountName').textContent = '…';
+    $('#accountBox')?.classList.add('loading');
+    $('#accountStatus').textContent = t('loggingIn');
+    $('#loginBtn').textContent = t('loggingIn');
+    $('#loginBtn').disabled = true;
+  }
 };
 
 const logoutModal = $('#logoutModal');
 const openLogoutModal = () => logoutModal.classList.remove('hidden');
 const closeLogoutModal = () => logoutModal.classList.add('hidden');
 
+const showLoginWaiting = () => {
+  loginWaiting = true;
+  $('#accountName').textContent = '…';
+  $('#accountBox')?.classList.add('loading');
+  $('#accountStatus').textContent = t('loggingIn');
+  $('#loginBtn').textContent = t('loggingIn');
+  $('#loginBtn').disabled = true;
+};
+
 $('#loginBtn').onclick = async () => {
   if (state.loggedIn) {
     openLogoutModal();
   } else {
+    showLoginWaiting();
     await ytmusic.login();
   }
 };
@@ -2514,9 +2631,22 @@ function bindWidgetEditor() {
 bindWidgetEditor();
 
 ytmusic.onAccountReady?.((account) => {
+  loginWaiting = false;
   cacheClearAll();
   setAccount(account);
   view('home');
+});
+
+// okno logowania Google — pokazujemy „Logowanie…" zamiast Gość/Zaloguj,
+// a po zamknięciu bez sukcesu wracamy do stanu gościa
+let loginWaiting = false;
+ytmusic.onLoginState?.((s) => {
+  if (s.state === 'waiting') {
+    showLoginWaiting();
+  } else if (s.state === 'idle' && loginWaiting) {
+    loginWaiting = false;
+    setAccount(null);
+  }
 });
 
 /* titlebar */
@@ -2524,6 +2654,7 @@ $('#tbBack').onclick = () => navGo(-1);
 $('#tbFwd').onclick = () => navGo(1);
 $('#tbMin').onclick = () => ytmusic.win?.minimize();
 $('#tbClose').onclick = () => ytmusic.win?.close();
+$('#tbQuit').onclick = () => ytmusic.win?.quit();
 $('#tbMax').onclick = () => ytmusic.win?.toggleMaximize();
 document.querySelector('.tb-drag').addEventListener('dblclick', () => ytmusic.win?.toggleMaximize());
 ytmusic.win?.onMaxState?.((max) => {

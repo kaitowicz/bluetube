@@ -1,0 +1,135 @@
+/* name: Pink Dino */
+/* motyw kolejki — pastelowe karty: grube okładki z białą ramką,
+   artysta jako „pill badge", dino w tle panelu. */
+.queue-panel {
+  background:
+    linear-gradient(200deg, rgba(40,10,34,.88) 0%, rgba(23,10,24,.94) 55%, rgba(60,18,50,.9) 100%),
+    url("https://raw.githubusercontent.com/kaitowicz/bluetube-mods/main/assets/dino.webp") no-repeat right bottom / auto 72%;
+  border-left: 1px solid rgba(255,158,207,.4);
+}
+.queue-panel .queue-head,
+.queue-panel .queue-list { width: 320px; }
+
+.queue-head {
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid rgba(255,158,207,.22);
+  background: linear-gradient(180deg, rgba(255,93,162,.1), transparent);
+}
+.queue-head h3 {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .24em;
+  text-transform: uppercase;
+  color: #ff9ecf;
+}
+.queue-head h3::after {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-left: 8px;
+  vertical-align: -2px;
+  background: url("https://raw.githubusercontent.com/kaitowicz/bluetube-mods/main/assets/dino.webp") center / contain no-repeat;
+  filter: hue-rotate(280deg) saturate(1.4);
+}
+.queue-actions { gap: 4px; }
+.queue-panel .queue-actions .btn,
+.queue-panel .queue-actions .icon-btn {
+  border-radius: 12px;
+  border: 1px solid rgba(199,125,255,.4);
+  background: rgba(80,26,64,.7);
+  color: #ffd6ec;
+}
+.queue-panel .queue-actions .btn:hover,
+.queue-panel .queue-actions .icon-btn:hover {
+  background: rgba(120,40,92,.85);
+  color: #fff0f7;
+  border-color: rgba(255,158,207,.6);
+}
+
+.queue-selbar {
+  border-bottom-color: rgba(255,158,207,.22);
+  background: rgba(23,10,24,.95);
+}
+.queue-panel .queue-selbar .btn {
+  border-radius: 12px;
+  border: 1px solid rgba(199,125,255,.4);
+  background: rgba(80,26,64,.7);
+  color: #ffd6ec;
+}
+.queue-panel .queue-selbar .btn:hover { background: rgba(120,40,92,.85); color: #fff0f7; }
+.queue-panel .queue-selbar .btn-primary {
+  background: linear-gradient(135deg, #ff5da2, #c77dff);
+  border-color: transparent;
+  color: #fff0f7;
+  font-weight: 700;
+  box-shadow: 0 4px 16px rgba(255,93,162,.4);
+}
+
+.queue-list {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.queue-item {
+  padding: 10px 12px;
+  gap: 12px;
+  border: 1px solid rgba(255,158,207,.2);
+  border-radius: 18px;
+  background: linear-gradient(120deg, rgba(70,22,58,.55), rgba(50,14,44,.5));
+  box-shadow: 0 4px 14px rgba(20,4,18,.35);
+  transition: background .18s, border-color .18s, box-shadow .18s, transform .18s;
+}
+.queue-item::before { display: none; }
+.queue-item.sel-mode::before { display: none; }
+.queue-item:hover {
+  background: linear-gradient(120deg, rgba(110,34,88,.6), rgba(80,24,66,.55));
+  border-color: rgba(255,158,207,.5);
+  transform: translateY(-1px);
+}
+.queue-item.current {
+  background: linear-gradient(90deg, rgba(255,93,162,.24), rgba(199,125,255,.12));
+  border-color: rgba(255,158,207,.65);
+  box-shadow: 0 0 24px rgba(255,93,162,.22), inset 0 0 0 1px rgba(255,158,207,.25);
+}
+
+.queue-item .thumb { order: 3; flex: none; }
+.queue-item .q-main { order: 1; }
+.queue-item .q-remove { order: 2; }
+.queue-item img {
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  border: 2.5px solid rgba(255,220,240,.65);
+  box-shadow: 0 4px 12px rgba(0,0,0,.4), 0 0 12px rgba(255,93,162,.2);
+}
+.queue-item.current img { border-color: #ff5da2; box-shadow: 0 0 18px rgba(255,93,162,.45); }
+.queue-item .q-title { font-size: 13.5px; font-weight: 700; }
+/* artysta jako „pill badge" */
+.queue-item .q-artist {
+  display: inline-block;
+  font-size: 10px;
+  margin-top: 4px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: rgba(199,125,255,.2);
+  border: 1px solid rgba(199,125,255,.35);
+  color: #e8b8e0;
+}
+.queue-item.current .q-artist { background: rgba(255,93,162,.22); border-color: rgba(255,158,207,.45); color: #ffd6ec; }
+.queue-item.current .q-title { color: #fff0f7; }
+
+.queue-item .q-check { border-radius: 8px; border-color: rgba(255,158,207,.5); }
+.queue-item.selected { background: rgba(255,93,162,.18); border-color: rgba(255,158,207,.6); }
+.queue-item.selected .q-title { color: #fff0f7; }
+
+.queue-item .q-remove {
+  border-radius: 10px;
+  color: #e8a8c8;
+}
+.queue-item .q-remove:hover { color: #fff; background: rgba(255,93,162,.2); }
+
+.queue-item.drop-before { box-shadow: 0 -3px 0 #ff5da2; }
+.queue-item.drop-after { box-shadow: 0 3px 0 #ff5da2; }

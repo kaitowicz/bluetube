@@ -1,0 +1,33 @@
+{
+  "id": "sunset",
+  "name": "Zachód słońca",
+  "colors": {
+    "bg": "#170b10",
+    "bg-2": "#221019",
+    "bg-3": "#120a0e",
+    "bg-4": "#0d0709",
+    "surface": "#2b1420",
+    "panel": "rgba(50,22,32,.55)",
+    "panel-2": "rgba(64,28,40,.6)",
+    "panel-3": "#6b2d3f",
+    "inset": "#1d0e15",
+    "row": "#381a26",
+    "thumb": "#3f1e2c",
+    "elevated": "#271220",
+    "field": "#160b11",
+    "text": "#fff4ec",
+    "muted": "#e0a888",
+    "faint": "#96705f",
+    "blue": "#f59e0b",
+    "blue-2": "#fbbf24",
+    "blue-deep": "#b45309",
+    "blue-mid": "#d97706",
+    "accent": "#fb923c",
+    "accent-hi": "#fdba74",
+    "accent2": "#f472b6",
+    "danger": "#ff5d7a",
+    "orange": "#fb923c",
+    "success": "#34d399",
+    "on-accent": "#2b1206"
+  }
+}

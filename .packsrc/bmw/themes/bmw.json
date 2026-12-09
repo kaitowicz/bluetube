@@ -1,0 +1,33 @@
+{
+  "id": "bmw",
+  "name": "BMW",
+  "colors": {
+    "bg": "#0b1120",
+    "bg-2": "#101a30",
+    "bg-3": "#080e1c",
+    "bg-4": "#050a14",
+    "surface": "#141d33",
+    "panel": "rgba(24,36,64,.55)",
+    "panel-2": "rgba(32,48,82,.6)",
+    "panel-3": "#2c3f6e",
+    "inset": "#0e1628",
+    "row": "#1a2745",
+    "thumb": "#1e2c4e",
+    "elevated": "#121c34",
+    "field": "#0a1120",
+    "text": "#eef2f8",
+    "muted": "#9aa8bd",
+    "faint": "#64748f",
+    "blue": "#3d7bff",
+    "blue-2": "#7aa8ff",
+    "blue-deep": "#1c4fc4",
+    "blue-mid": "#2563eb",
+    "accent": "#4d8dff",
+    "accent-hi": "#9cc4ff",
+    "accent2": "#86b8e0",
+    "danger": "#ff5d7a",
+    "orange": "#fb923c",
+    "success": "#34d399",
+    "on-accent": "#081226"
+  }
+}

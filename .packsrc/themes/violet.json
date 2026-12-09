@@ -1,0 +1,33 @@
+{
+  "id": "violet",
+  "name": "Fiolet",
+  "colors": {
+    "bg": "#0d0716",
+    "bg-2": "#140b20",
+    "bg-3": "#0a0512",
+    "bg-4": "#070310",
+    "surface": "#1d0f33",
+    "panel": "rgba(34,18,58,.55)",
+    "panel-2": "rgba(44,24,74,.6)",
+    "panel-3": "#4c2a8a",
+    "inset": "#150b26",
+    "row": "#241543",
+    "thumb": "#2b1a52",
+    "elevated": "#1a0f2e",
+    "field": "#0d0718",
+    "text": "#f3efff",
+    "muted": "#b7a6e0",
+    "faint": "#7d6aa8",
+    "blue": "#8b5cf6",
+    "blue-2": "#a78bfa",
+    "blue-deep": "#6d28d9",
+    "blue-mid": "#7c3aed",
+    "accent": "#a78bfa",
+    "accent-hi": "#c4b5fd",
+    "accent2": "#e879f9",
+    "danger": "#ff5d7a",
+    "orange": "#fb923c",
+    "success": "#34d399",
+    "on-accent": "#14082e"
+  }
+}

@@ -8,6 +8,8 @@ const { Client } = require('@xhayper/discord-rpc');
 let client = null;
 let config = { enabled: true, clientId: '' };
 let lastKey = '';
+let lastCoreKey = '';
+let lastSentAt = 0;
 let retryTimer = null;
 let destroyed = false;
 
@@ -41,12 +43,18 @@ const connect = async () => {
   if (client || !config.clientId || !config.enabled || destroyed) return;
   const c = new Client({ clientId: config.clientId, transport: { type: 'ipc' } });
   client = c;
+  // discord-rpc nie podpina handlera 'error' na sockecie po connect — gdy Discord
+  // zamknie pipe (crash/wyjście), write() rzuca EPIPE jako uncaughtException
+  // i wywraca proces main. Swallowujemy 'error'; 'close' i tak obsługuje cleanup.
+  c.transport.on('open', () => {
+    c.transport.socket?.on('error', () => {});
+  });
   c.on('disconnected', () => {
     if (client === c) client = null;
-    lastKey = '';
+    lastKey = ''; lastCoreKey = ''; lastSentAt = 0;
     scheduleReconnect();
   });
-  c.on('ready', () => { lastKey = ''; });
+  c.on('ready', () => { lastKey = ''; lastCoreKey = ''; lastSentAt = 0; });
   try {
     await c.login();
   } catch (_) {
@@ -71,7 +79,7 @@ const setConfig = async (patch = {}) => {
   } else if (client && client.clientId !== config.clientId) {
     try { await client.destroy(); } catch (_) {}
     client = null;
-    lastKey = '';
+    lastKey = ''; lastCoreKey = ''; lastSentAt = 0;
     await connect().catch(() => {});
   } else if (!client) {
     await connect().catch(() => {});
@@ -80,7 +88,7 @@ const setConfig = async (patch = {}) => {
 };
 
 const clear = async () => {
-  lastKey = '';
+  lastKey = ''; lastCoreKey = ''; lastSentAt = 0;
   if (!client?.user) return;
   try { await client.user.clearActivity(); } catch (_) {}
 };
@@ -126,11 +134,18 @@ const update = async (data = {}) => {
 
   const key = JSON.stringify({ ...activity });
   if (key === lastKey) return;
+  // Tylko timestamps się zmieniły (tick pozycji) — Discord sam liczy upływ
+  // czasu od startTimestamp, więc nie ma sensu spamować RPC co sekundę.
+  const { startTimestamp, endTimestamp, ...core } = activity;
+  const coreKey = JSON.stringify(core);
+  if (coreKey === lastCoreKey && now - lastSentAt < 4000) return;
+  lastCoreKey = coreKey;
+  lastSentAt = now;
   lastKey = key;
   try {
     await client.user.setActivity(activity);
   } catch (_) {
-    lastKey = '';
+    lastKey = ''; lastCoreKey = ''; lastSentAt = 0;
   }
 };
 

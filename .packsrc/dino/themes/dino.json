@@ -1,0 +1,33 @@
+{
+  "id": "dino",
+  "name": "Pink Dino",
+  "colors": {
+    "bg": "#170a18",
+    "bg-2": "#22101f",
+    "bg-3": "#120814",
+    "bg-4": "#0d0610",
+    "surface": "#2c1024",
+    "panel": "rgba(64,20,52,.55)",
+    "panel-2": "rgba(80,26,64,.6)",
+    "panel-3": "#6b2d58",
+    "inset": "#1e0c1a",
+    "row": "#38182e",
+    "thumb": "#421d36",
+    "elevated": "#2a1224",
+    "field": "#140a14",
+    "text": "#fff0f7",
+    "muted": "#e8a8c8",
+    "faint": "#a06a88",
+    "blue": "#ff5da2",
+    "blue-2": "#ff8ec4",
+    "blue-deep": "#c9187a",
+    "blue-mid": "#e0449a",
+    "accent": "#ff5da2",
+    "accent-hi": "#ff9ecf",
+    "accent2": "#c77dff",
+    "danger": "#ff5d7a",
+    "orange": "#ffb86c",
+    "success": "#7bf1a8",
+    "on-accent": "#2b0016"
+  }
+}

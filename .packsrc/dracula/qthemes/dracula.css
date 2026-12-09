@@ -1,0 +1,124 @@
+/* name: Dracula */
+/* motyw kolejki — IDE file list: małe kwadratowe okładki, ciasne
+   wiersze, pełnowymiarowy fioletowy akcent przy aktualnym. */
+.queue-panel {
+  background: linear-gradient(180deg, rgba(30,32,48,.96), rgba(20,21,32,.98));
+  border-left: 1px solid rgba(189,147,249,.35);
+}
+.queue-panel .queue-head,
+.queue-panel .queue-list { width: 300px; }
+
+.queue-head {
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid rgba(189,147,249,.2);
+  background: linear-gradient(180deg, rgba(189,147,249,.08), transparent);
+}
+.queue-head h3 {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .24em;
+  text-transform: uppercase;
+  color: #d9b8ff;
+}
+.queue-actions { gap: 4px; }
+.queue-panel .queue-actions .btn,
+.queue-panel .queue-actions .icon-btn {
+  border-radius: 6px;
+  border: 1px solid rgba(98,114,164,.5);
+  background: rgba(40,42,54,.85);
+  color: #bfbfd4;
+  font-size: 11px;
+}
+.queue-panel .queue-actions .btn:hover,
+.queue-panel .queue-actions .icon-btn:hover {
+  background: rgba(68,71,90,.9);
+  color: #f8f8f2;
+  border-color: rgba(189,147,249,.55);
+}
+
+.queue-selbar {
+  border-bottom-color: rgba(189,147,249,.2);
+  background: rgba(25,26,36,.97);
+}
+.queue-panel .queue-selbar .btn {
+  border-radius: 6px;
+  border: 1px solid rgba(98,114,164,.5);
+  background: rgba(40,42,54,.85);
+  color: #bfbfd4;
+  font-size: 11px;
+}
+.queue-panel .queue-selbar .btn:hover { background: rgba(68,71,90,.9); color: #f8f8f2; }
+.queue-panel .queue-selbar .btn-primary {
+  background: #bd93f9;
+  border-color: transparent;
+  color: #1d1e29;
+  font-weight: 700;
+}
+
+.queue-list {
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  counter-reset: qline;
+}
+
+/* wiersze jak w IDE — małe okładki 30px, luźny tekst */
+.queue-item {
+  padding: 6px 12px;
+  gap: 10px;
+  border: none;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+}
+.queue-item::before {
+  counter-increment: qline;
+  content: counter(qline);
+  flex: none;
+  width: 20px;
+  text-align: right;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  color: #44475a;
+}
+.queue-item.sel-mode::before { display: none; }
+.queue-item:hover { background: rgba(68,71,90,.35); }
+.queue-item.current {
+  background: rgba(189,147,249,.09);
+  border-left-color: #bd93f9;
+}
+
+.queue-item .thumb { flex: none; }
+.queue-item .q-main { order: 1; flex: 1; min-width: 0; }
+.queue-item .q-remove { order: 2; }
+.queue-item img {
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  border: 1px solid rgba(98,114,164,.4);
+}
+.queue-item.current img { border-color: rgba(255,121,198,.65); }
+.queue-item .q-title {
+  font-size: 12.5px;
+  color: #f8f8f2;
+  font-weight: 500;
+}
+.queue-item .q-artist { font-size: 10.5px; color: #6272a4; }
+.queue-item.current .q-title { color: #ffb0d9; }
+.queue-item.current .q-artist { color: #8b93b8; }
+
+.queue-item .q-check { border-radius: 4px; border-color: rgba(189,147,249,.5); }
+.queue-item.selected { background: rgba(189,147,249,.14); }
+.queue-item.selected .q-title { color: #fdf3ff; }
+
+.queue-item .q-remove {
+  opacity: .3;
+  color: #6272a4;
+  border-radius: 5px;
+  font-size: 12px;
+}
+.queue-item:hover .q-remove { opacity: 1; }
+.queue-item .q-remove:hover { color: #ff5555; background: rgba(255,85,85,.12); }
+
+.queue-item.drop-before { box-shadow: inset 0 2px 0 #bd93f9; }
+.queue-item.drop-after { box-shadow: inset 0 -2px 0 #bd93f9; }

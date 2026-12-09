@@ -1,0 +1,59 @@
+/* name: Dracula */
+/* motyw playera — „studio": wyższy pasek, większy viz-płomienie,
+   grubszy postęp, podwójna ramka okładki. */
+.player {
+  height: 132px;
+  background:
+    linear-gradient(180deg, rgba(189,147,249,.07), transparent 40%),
+    linear-gradient(180deg, rgba(34,35,47,.97), rgba(20,21,32,.98));
+  border-top: 1px solid rgba(189,147,249,.35);
+}
+.player::before {
+  height: 100%;
+  top: 0;
+  background:
+    repeating-linear-gradient(0deg, rgba(0,0,0,.14) 0 1px, transparent 1px 4px),
+    radial-gradient(45% 140% at 50% -20%, rgba(139,233,253,.08), transparent 70%);
+}
+
+.player-art {
+  width: 74px;
+  height: 74px;
+  border-radius: 10px;
+  border: 1px solid rgba(189,147,249,.5);
+  outline: 3px solid rgba(25,26,38,.9);
+  outline-offset: 2px;
+  box-shadow: 0 6px 18px rgba(0,0,0,.5), 0 0 18px rgba(189,147,249,.22);
+}
+.player-meta strong { color: #f8f8f2; font-size: 15px; }
+.player-meta small { color: #8b93b8; }
+
+.icon-btn { border-radius: 8px; color: #bfbfd4; }
+.icon-btn:hover { color: #f8f8f2; background: rgba(189,147,249,.14); }
+.icon-btn.active { color: #ffb0d9; background: rgba(255,121,198,.18); }
+
+.play-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #bd93f9;
+  box-shadow: 0 6px 22px rgba(189,147,249,.45), 0 0 26px rgba(255,121,198,.2), inset 0 1px 0 rgba(255,255,255,.4);
+}
+.play-btn:hover { box-shadow: 0 8px 28px rgba(189,147,249,.6), 0 0 34px rgba(255,121,198,.3), inset 0 1px 0 rgba(255,255,255,.4); }
+
+.player-progress { width: min(620px, 100%); }
+.player-progress span { color: #8b93b8; font-size: 11px; }
+.progress {
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(98,114,164,.3);
+}
+.progress-fill {
+  background: linear-gradient(90deg, #bd93f9, #ff79c6, #8be9fd);
+  box-shadow: 0 0 14px rgba(189,147,249,.6);
+}
+
+/* viz-płomienie wyższe */
+.viz { height: 52px; opacity: .95; }
+
+.player-right input[type='range'] { accent-color: #8be9fd; }

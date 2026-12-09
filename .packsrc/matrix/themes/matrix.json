@@ -1,0 +1,33 @@
+{
+  "id": "matrix",
+  "name": "Matrix",
+  "colors": {
+    "bg": "#020a04",
+    "bg-2": "#04120a",
+    "bg-3": "#020d06",
+    "bg-4": "#010a04",
+    "surface": "#06180d",
+    "panel": "rgba(10,40,20,.55)",
+    "panel-2": "rgba(14,52,26,.6)",
+    "panel-3": "#0d3d20",
+    "inset": "#071a0d",
+    "row": "#0a2412",
+    "thumb": "#0d3018",
+    "elevated": "#081c10",
+    "field": "#020b05",
+    "text": "#e2ffeb",
+    "muted": "#8fd8a8",
+    "faint": "#5f9e74",
+    "blue": "#00c853",
+    "blue-2": "#00e676",
+    "blue-deep": "#00873a",
+    "blue-mid": "#00a844",
+    "accent": "#00ff41",
+    "accent-hi": "#7bffb0",
+    "accent2": "#00ffa3",
+    "danger": "#ff5252",
+    "orange": "#ffb300",
+    "success": "#00e676",
+    "on-accent": "#02130a"
+  }
+}

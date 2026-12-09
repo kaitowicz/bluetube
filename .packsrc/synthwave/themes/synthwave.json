@@ -1,0 +1,33 @@
+{
+  "id": "synthwave",
+  "name": "Synthwave",
+  "colors": {
+    "bg": "#0d0221",
+    "bg-2": "#160430",
+    "bg-3": "#0a011a",
+    "bg-4": "#060113",
+    "surface": "#1d0a3d",
+    "panel": "rgba(48,16,84,.55)",
+    "panel-2": "rgba(62,22,104,.6)",
+    "panel-3": "#4a238c",
+    "inset": "#150828",
+    "row": "#241040",
+    "thumb": "#2c1650",
+    "elevated": "#1a0b34",
+    "field": "#0e0320",
+    "text": "#f5e6ff",
+    "muted": "#b48fd8",
+    "faint": "#7d5ba6",
+    "blue": "#7b2ff7",
+    "blue-2": "#a55eea",
+    "blue-deep": "#4c1d95",
+    "blue-mid": "#6d28d9",
+    "accent": "#ff2e9a",
+    "accent-hi": "#ff7ac8",
+    "accent2": "#00e5ff",
+    "danger": "#ff4d6d",
+    "orange": "#ff9f1c",
+    "success": "#00ffa3",
+    "on-accent": "#2b0016"
+  }
+}
