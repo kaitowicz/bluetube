@@ -736,6 +736,7 @@ app.whenReady().then(async () => {
       autoUpdater.on('update-not-available', () => sendUpdate({ status: 'idle' }));
       autoUpdater.on('update-downloaded', () => sendUpdate({ status: 'downloaded', version: autoUpdater.updateInfo?.version }));
       ipcMain.handle('update:download', async () => {
+        sendUpdate({ status: 'downloading', percent: 0 }); // natychmiastowy feedback w UI
         try { await autoUpdater.downloadUpdate(); return true; } catch (_) { return false; }
       });
       ipcMain.handle('update:install', () => {

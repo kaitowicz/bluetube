@@ -1006,6 +1006,44 @@ async function renderSearch(query, filter = '') {
   }
 }
 
+/* cache szczegółów playlist/albumów + prefetch przy najechaniu na kartę —
+ * klik po najechaniu renderuje od razu, bez czekania na sieć */
+const detailCache = new Map(); // 'pl:'/'al:' + id -> {at, v}
+const detailInflight = new Map(); // key -> Promise (deduplikacja równoległych fetchy)
+const DETAIL_TTL = 10 * 60e3;
+const detailKindOf = (item) => {
+  const id = item.playlistId || item.id || item.browseId || '';
+  const isAlbum = item.type === 'album' || /^(OLAK|MPRE)/.test(id);
+  const isPlaylist = !isAlbum && (item.type === 'playlist' || /^(RD|PL|VL|FL)/.test(id));
+  return { id, isAlbum, isPlaylist };
+};
+const fetchDetail = (item) => {
+  const { id, isAlbum, isPlaylist } = detailKindOf(item);
+  if (!id || (!isAlbum && !isPlaylist)) return Promise.resolve(null);
+  const key = `${isAlbum ? 'al' : 'pl'}:${id}`;
+  const hit = detailCache.get(key);
+  if (hit && Date.now() - hit.at < DETAIL_TTL) return Promise.resolve(hit.v);
+  if (detailInflight.has(key)) return detailInflight.get(key);
+  const pr = (isAlbum ? ytmusic.album(id) : ytmusic.playlist(id))
+    .then((p) => {
+      detailCache.set(key, { at: Date.now(), v: p });
+      if (detailCache.size > 120) detailCache.delete(detailCache.keys().next().value);
+      return p;
+    })
+    .catch(() => null)
+    .finally(() => detailInflight.delete(key));
+  detailInflight.set(key, pr);
+  return pr;
+};
+const prefetchItemDetail = (item) => { if (item && !item.videoId) fetchDetail(item).catch(() => {}); };
+// hover prefetch — najechanie na kartę playlisty/albumu odpala fetch w tle
+content.addEventListener('mouseover', (e) => {
+  const card = e.target.closest('.card[data-item]');
+  if (!card || card.__pf) return;
+  card.__pf = 1;
+  try { prefetchItemDetail(JSON.parse(decodeURIComponent(card.dataset.item))); } catch (_) {}
+});
+
 async function openItem(item) {
   if (!item.videoId) navPush({ kind: 'item', item }); // tylko elementy zmieniające stronę (playlisty, artyści)
   try {
@@ -1024,7 +1062,8 @@ async function openItem(item) {
     const isAlbum = item.type === 'album' || /^(OLAK|MPRE)/.test(id);
     const isPlaylist = !isAlbum && (item.type === 'playlist' || /^(RD|PL|VL|FL)/.test(id));
     if (isAlbum || isPlaylist) {
-      const p = isAlbum ? await ytmusic.album(id) : await ytmusic.playlist(id);
+      const p = await fetchDetail(item);
+      if (!p) throw new Error(t('error'));
       const tracks = p.tracks || [];
       content.innerHTML = `
         <div class="hero">
@@ -1917,9 +1956,17 @@ ytmusic.onDlProgress?.(({ pct }) => {
   const show = () => { modal.classList.remove('hidden'); render(); };
   actionBtn.onclick = async () => {
     if (phase === 'downloaded') { await ytmusic.update.install?.(); return; }
-    actionBtn.disabled = true;
+    // natychmiastowy feedback — nie czekamy na pierwszy progress event
+    phase = 'downloading'; percent = 0;
+    if (tbTitle) tbTitle.textContent = t('updateDownloading', { pct: 0 });
+    show();
     const ok = await ytmusic.update.download?.();
-    if (!ok) { actionBtn.disabled = false; toast(t('error')); }
+    if (!ok) {
+      phase = 'available'; percent = 0;
+      actionBtn.disabled = false;
+      show();
+      toast(t('error'));
+    }
   };
   $('#updateLater').onclick = hide;
   modal.querySelector('.modal-backdrop').onclick = hide;
