@@ -1,0 +1,152 @@
+/* name: Matrix */
+/* motyw kolejki — TERMINAL: brak okładek, wiersze tekstowe
+   z numeracją linii i promptem ">", scanlines na całości. */
+.queue-panel {
+  position: relative;
+  background:
+    repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(2,12,5,.97), rgba(1,7,3,.98));
+  border-left: 1px solid rgba(0,255,65,.3);
+}
+.queue-panel .queue-head,
+.queue-panel .queue-list { width: 300px; }
+
+.queue-head {
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid rgba(0,255,65,.18);
+}
+.queue-head h3 {
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .18em;
+  text-transform: uppercase;
+  color: #7bffb0;
+  text-shadow: 0 0 8px rgba(0,255,65,.6);
+}
+.queue-head h3::before { content: '> '; color: #00ff41; }
+.queue-actions { gap: 4px; }
+.queue-panel .queue-actions .btn,
+.queue-panel .queue-actions .icon-btn {
+  border-radius: 3px;
+  border: 1px solid rgba(0,255,65,.3);
+  background: transparent;
+  color: #8fd8a8;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+}
+.queue-panel .queue-actions .btn:hover,
+.queue-panel .queue-actions .icon-btn:hover {
+  background: rgba(0,80,30,.85);
+  color: #d6ffe4;
+  box-shadow: 0 0 10px rgba(0,255,65,.25);
+}
+
+.queue-selbar {
+  border-bottom-color: rgba(0,255,65,.18);
+  background: rgba(2,12,5,.97);
+}
+.queue-panel .queue-selbar .btn {
+  border-radius: 3px;
+  border: 1px solid rgba(0,255,65,.3);
+  background: transparent;
+  color: #8fd8a8;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+}
+.queue-panel .queue-selbar .btn:hover { background: rgba(0,80,30,.85); color: #d6ffe4; }
+.queue-panel .queue-selbar .btn-primary {
+  background: #00ff41;
+  border-color: transparent;
+  color: #02130a;
+  font-weight: 700;
+}
+
+.queue-list {
+  padding: 8px 0;
+  display: flex;
+  flex-direction: column;
+  counter-reset: qline;
+}
+
+/* wiersz terminala: [nr] > tytuł — artysta */
+.queue-item {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 14px;
+  border: none;
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+}
+.queue-item::before {
+  counter-increment: qline;
+  content: counter(qline, decimal-leading-zero);
+  flex: none;
+  width: 26px;
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  color: #3f7a52;
+}
+.queue-item::after {
+  content: '>';
+  position: absolute;
+  left: 44px;
+  color: #00ff41;
+  font-family: Consolas, monospace;
+  font-size: 11px;
+  opacity: 0;
+  transition: opacity .15s;
+}
+.queue-item.sel-mode::before { display: none; }
+.queue-item.sel-mode::after { left: 14px; }
+.queue-item:hover { background: rgba(0,60,25,.35); }
+.queue-item.current {
+  background: rgba(0,255,65,.07);
+  border-left-color: #00ff41;
+}
+.queue-item.current::after { opacity: 1; }
+.queue-item.current .q-title { color: #b6ffce; text-shadow: 0 0 8px rgba(0,255,65,.5); }
+
+/* brak okładek — tylko tekst */
+.queue-item .thumb { display: none; }
+.queue-item .q-check { display: none; }
+.queue-item .q-main { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; }
+.queue-item .q-title {
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #bfe9cf;
+}
+.queue-item .q-artist {
+  font-family: Consolas, monospace;
+  font-size: 10.5px;
+  color: #4f8a63;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.queue-item .q-artist::before { content: '// '; color: #2e5c40; }
+.queue-item.current .q-artist { color: #6fbf8f; }
+
+.queue-item .q-remove {
+  opacity: .35;
+  border: 1px solid rgba(0,255,65,.3);
+  border-radius: 3px;
+  color: #00ff41;
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  padding: 1px 5px;
+}
+.queue-item:hover .q-remove { opacity: 1; }
+.queue-item .q-remove:hover { background: rgba(255,60,80,.2); border-color: #ff5252; color: #ff8a95; }
+
+.queue-item.selected { background: rgba(0,255,65,.12); }
+.queue-item.selected .q-title { color: #eafff0; }
+.queue-item.drop-before { box-shadow: inset 0 2px 0 #00ff41; }
+.queue-item.drop-after { box-shadow: inset 0 -2px 0 #00ff41; }

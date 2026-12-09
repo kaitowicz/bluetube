@@ -1,0 +1,33 @@
+{
+  "id": "emerald",
+  "name": "Szmaragd",
+  "colors": {
+    "bg": "#02120c",
+    "bg-2": "#041a12",
+    "bg-3": "#020e0a",
+    "bg-4": "#010a07",
+    "surface": "#062018",
+    "panel": "rgba(8,32,22,.55)",
+    "panel-2": "rgba(12,44,30,.6)",
+    "panel-3": "#0f3d29",
+    "inset": "#071a12",
+    "row": "#0a2a1c",
+    "thumb": "#0d3524",
+    "elevated": "#081f16",
+    "field": "#020f0a",
+    "text": "#eefbf3",
+    "muted": "#93c7ae",
+    "faint": "#5f8f7c",
+    "blue": "#10b981",
+    "blue-2": "#34d399",
+    "blue-deep": "#047857",
+    "blue-mid": "#059669",
+    "accent": "#34d399",
+    "accent-hi": "#6ee7b7",
+    "accent2": "#2dd4bf",
+    "danger": "#ff7a90",
+    "orange": "#fb923c",
+    "success": "#4ade80",
+    "on-accent": "#032018"
+  }
+}

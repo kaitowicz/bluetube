@@ -37,7 +37,7 @@ Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie.
 
 ## Zrzuty ekranu
 
-Zrzuty z wersji **2.0.0** (Windows).
+Zrzuty z wersji **3.0.x** (Windows).
 
 | Strona główna | Odtwarzacz z utworem |
 | --- | --- |
@@ -53,8 +53,8 @@ Zrzuty z wersji **2.0.0** (Windows).
 
 ## Pobieranie
 
-- **Wersja 2.0.0** — aktualna stabilna wersja, pobierz ją z [GitHub Releases](https://github.com/kaitowicz/bluetube/releases/latest).
-- **Wersja 1.0.0** — wycofana. Jest uszkodzona i nie planuje się jej naprawy. Nie instaluj jej — korzystaj z 2.0.0.
+- **Najnowsza wersja** — pobierz ją z [GitHub Releases](https://github.com/kaitowicz/bluetube/releases/latest). Od wersji 3.0.1 aplikacja **sama sprawdza i pobiera aktualizacje** przy starcie — wystarczy potwierdzić restart.
+- Wersje 1.0.0 i 2.0.0 są wycofane — nie instaluj ich, korzystaj z najnowszego wydania.
 
 ## Wymagania (rozwój)
 

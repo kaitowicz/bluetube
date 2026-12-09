@@ -1,0 +1,33 @@
+{
+  "id": "rose",
+  "name": "Róża",
+  "colors": {
+    "bg": "#150a12",
+    "bg-2": "#1f0e1a",
+    "bg-3": "#120812",
+    "bg-4": "#0c060d",
+    "surface": "#2a1222",
+    "panel": "rgba(48,18,38,.55)",
+    "panel-2": "rgba(62,24,48,.6)",
+    "panel-3": "#5c1f48",
+    "inset": "#1c0b16",
+    "row": "#331626",
+    "thumb": "#3d1c30",
+    "elevated": "#241019",
+    "field": "#140912",
+    "text": "#fdf0f4",
+    "muted": "#d8a0b5",
+    "faint": "#8a5f74",
+    "blue": "#ec4899",
+    "blue-2": "#f472b6",
+    "blue-deep": "#9d174d",
+    "blue-mid": "#db2777",
+    "accent": "#fb7185",
+    "accent-hi": "#fda4af",
+    "accent2": "#e879f9",
+    "danger": "#ff5d7a",
+    "orange": "#fb923c",
+    "success": "#34d399",
+    "on-accent": "#2b0713"
+  }
+}

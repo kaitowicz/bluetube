@@ -1,0 +1,79 @@
+/* name: Matrix */
+/* motyw playera — TERMINAL: pasek postępu to górna linia statusu,
+   przyciski kwadratowe, viz jako kod. */
+.player {
+  height: 110px;
+  background:
+    repeating-linear-gradient(0deg, rgba(0,0,0,.25) 0 1px, transparent 1px 3px),
+    linear-gradient(180deg, rgba(3,14,7,.97), rgba(1,8,4,.98));
+  border-top: 1px solid rgba(0,255,65,.35);
+}
+.player::before {
+  height: 100%;
+  top: 0;
+  background: repeating-linear-gradient(90deg, rgba(0,255,65,.03) 0 2px, transparent 2px 4px);
+}
+
+/* postęp = cienka linia statusu na samej górze paska */
+.player .player-progress {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(620px, 72%);
+  gap: 8px;
+}
+.player .player-progress span {
+  color: #00ff41;
+  font-family: Consolas, monospace;
+  font-size: 10px;
+  text-shadow: 0 0 6px rgba(0,255,65,.6);
+  min-width: 30px;
+}
+.player .player-progress span::before { content: '['; }
+.player .player-progress span:last-child::after { content: ']'; }
+.player .player-progress span:first-child::after { content: ''; }
+.player .progress {
+  height: 4px;
+  border-radius: 0;
+  background: rgba(0,255,65,.12);
+}
+.player .progress-fill {
+  background: #00ff41;
+  box-shadow: 0 0 10px rgba(0,255,65,.7);
+}
+.player .progress::after { display: none; }
+
+.player-art {
+  border-radius: 4px;
+  border: 1px solid rgba(0,255,65,.45);
+  box-shadow: 0 4px 14px rgba(0,0,0,.5), 0 0 14px rgba(0,255,65,.22);
+  filter: saturate(.7) contrast(1.15);
+}
+.player-meta strong {
+  color: #d6ffe4;
+  font-family: Consolas, monospace;
+  letter-spacing: .02em;
+}
+.player-meta small { color: #6fbf8f; font-family: Consolas, monospace; }
+.player-meta small::before { content: '// '; color: #2e5c40; }
+
+.icon-btn { border-radius: 4px; color: #8fd8a8; }
+.icon-btn:hover { color: #eafff0; background: rgba(0,255,65,.12); }
+.icon-btn.active { color: #b6ffce; background: rgba(0,255,65,.2); }
+
+.play-btn {
+  border-radius: 5px;
+  background: #00ff41;
+  box-shadow: 0 0 16px rgba(0,255,65,.5);
+  font-family: Consolas, monospace;
+}
+.play-btn:hover { box-shadow: 0 0 24px rgba(0,255,65,.75); }
+
+.viz {
+  opacity: .9;
+  mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.player-right input[type='range'] { accent-color: #00ff41; }

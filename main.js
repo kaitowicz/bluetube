@@ -5,14 +5,40 @@ const { execFile, spawn } = require('child_process');
 const http = require('http');
 const { promisify } = require('util');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, ipcMain, session, net, shell, dialog, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, session, net, shell, dialog, screen, Tray, Menu, nativeImage } = require('electron');
 const { YTMusic, extractVisitorData } = require('yt-music-node');
 const discord = require('./discord');
 
 const execFileAsync = promisify(execFile);
 
+const T0 = Date.now();
+const lap = (label) => console.log(`[boot] ${label}: ${Date.now() - T0}ms`);
+lap('main-loaded');
+
 let mainWindow;
 let miniWindow;
+let tray = null;
+let isQuitting = false;
+
+const showMainWindow = () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+};
+
+const createTray = () => {
+  if (tray) return;
+  const icon = nativeImage.createFromPath(path.join(__dirname, 'icon.png'));
+  tray = new Tray(icon.isEmpty() ? nativeImage.createFromPath(path.join(__dirname, 'icon.ico')) : icon.resize({ width: 16, height: 16 }));
+  tray.setToolTip('bluetube music');
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: 'Otwórz bluetube music', click: showMainWindow },
+    { type: 'separator' },
+    { label: 'Zakończ', click: () => { isQuitting = true; app.quit(); } },
+  ]));
+  tray.on('click', showMainWindow);
+};
 let miniState = null;
 let ytmusic;
 // Widget Now Playing — lokalny serwer HTTP + SSE dla OBS Browser Source
@@ -25,6 +51,7 @@ let loginWindow = null;
 let loginCookieHandler = null;
 let loginBusy = false;
 let loginSession = null;
+let loginPollTimer = null;
 const LOGIN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36';
 // osobna sesja w pamięci dla okna logowania — zawsze czyste logowanie Google,
 // bez zapamiętanych kont i innych danych logowania
@@ -45,15 +72,38 @@ const loadUi = () => {
 const saveUi = (patch) => {
   try { fs.writeFileSync(uiFile, JSON.stringify({ ...loadUi(), ...patch })); } catch (_) {}
 };
+// visitorData cache'ujemy na dysku (ważny ~24h) — inaczej każdy start apki
+// czekałby na fetch music.youtube.com zanim YTMusic zacznie działać
+const visitorFile = path.join(app.getPath('userData'), 'visitor.json');
+const VISITOR_TTL_MS = 24 * 60 * 60 * 1000;
+const readCachedVisitor = () => {
+  try {
+    const j = JSON.parse(fs.readFileSync(visitorFile, 'utf8'));
+    if (j?.data && Number(j.at) > 0) return j;
+  } catch (_) {}
+  return null;
+};
 let visitorDataPromise;
-const getVisitorData = () => {
+const fetchVisitorData = () => {
   visitorDataPromise ||= net.fetch('https://music.youtube.com', { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36' } })
     .then(async (res) => {
       const html = await res.text();
-      return extractVisitorData(html) || html.match(/["']VISITOR_DATA["']\s*:\s*["']([^"']+)["']/)?.[1] || 'test';
+      const vd = extractVisitorData(html) || html.match(/["']VISITOR_DATA["']\s*:\s*["']([^"']+)["']/)?.[1] || 'test';
+      try { fs.writeFileSync(visitorFile, JSON.stringify({ data: vd, at: Date.now() })); } catch (_) {}
+      return vd;
     })
-    .catch(() => 'test');
+    .catch(() => 'test')
+    .finally(() => { visitorDataPromise = null; });
   return visitorDataPromise;
+};
+const getVisitorData = () => {
+  const cached = readCachedVisitor();
+  if (cached) {
+    // nieświeży cache: zwracamy go od razu, a świeży vd dobierzemy przy następnym starcie
+    if (Date.now() - cached.at >= VISITOR_TTL_MS) fetchVisitorData().catch(() => {});
+    return Promise.resolve(cached.data);
+  }
+  return fetchVisitorData();
 };
 
 const createWindow = () => {
@@ -78,8 +128,23 @@ const createWindow = () => {
     },
   });
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  mainWindow.webContents.on('did-finish-load', () => lap('did-finish-load'));
+  mainWindow.once('ready-to-show', () => lap('ready-to-show'));
+  mainWindow.webContents.on('before-input-event', (_e, input) => {
+    if (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i')) {
+      mainWindow.webContents.toggleDevTools();
+    }
+  });
   mainWindow.on('maximize', () => mainWindow.webContents.send('win:max-state', true));
   mainWindow.on('unmaximize', () => mainWindow.webContents.send('win:max-state', false));
+  // X w titlebarze = schowaj do traya (apka gra dalej w tle);
+  // prawdziwe zamknięcie tylko przez tray menu / power button / app.quit()
+  mainWindow.on('close', (e) => {
+    if (!isQuitting) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
+  });
   mainWindow.on('closed', () => {
     mainWindow = null;
     closeMiniWindow();
@@ -337,17 +402,47 @@ ipcMain.handle('mods:read', (_e, filePath) => {
   try { return fs.readFileSync(resolved, 'utf8'); } catch (_) { return null; }
 });
 
+// wpisy zip/tar nie mogą uciec poza katalog docelowy (zip-slip)
+const isUnsafeArchiveEntry = (name) => {
+  const n = String(name || '').replace(/\\/g, '/');
+  return !n || n.startsWith('/') || /^[a-zA-Z]:/.test(n) || n.split('/').includes('..');
+};
+
+const assertExtractedInside = (dir) => {
+  const root = path.resolve(dir);
+  const walk = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isSymbolicLink()) throw new Error(`niebezpieczny link w paczce: ${e.name}`);
+      if (e.isDirectory()) walk(p);
+      else {
+        const real = fs.realpathSync(p);
+        if (!real.startsWith(root + path.sep) && real !== root) throw new Error(`plik poza katalogiem: ${e.name}`);
+      }
+    }
+  };
+  walk(root);
+};
+
 const unzipTo = async (zipPath, destDir) => {
   fs.mkdirSync(destDir, { recursive: true });
+  // najpierw listing — odrzucamy archiwa z ../, ścieżkami absolutnymi i literami dysków
   try {
+    const { stdout } = await execFileAsync('tar', ['-tf', zipPath], { maxBuffer: 8 * 1024 * 1024 });
+    const bad = stdout.split(/\r?\n/).filter(Boolean).find(isUnsafeArchiveEntry);
+    if (bad) throw new Error(`niebezpieczna ścieżka w paczce: ${bad}`);
     await execFileAsync('tar', ['-xf', zipPath, '-C', destDir]);
+    assertExtractedInside(destDir);
     return;
-  } catch (_) {}
+  } catch (err) {
+    if (/niebezpieczna|poza katalogiem/.test(err.message)) throw err;
+  }
   // fallback: PowerShell Expand-Archive (starsze systemy bez bsdtar)
   await execFileAsync('powershell', [
     '-NoProfile', '-Command',
     `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${destDir.replace(/'/g, "''")}' -Force`,
   ]);
+  assertExtractedInside(destDir);
 };
 
 const collectModFiles = (dir, out = { bthemes: [], themes: [], anims: [], vizs: [], wthemes: [], qthemes: [], pthemes: [], cthemes: [], langs: [] }) => {
@@ -472,10 +567,33 @@ ipcMain.handle('mods:hub', async () => {
   return { ok: false, error: lastErr || 'network error' };
 });
 
+// hosty z których wolno instalować paczki modów (ModHub = GitHub); blokujemy
+// też adresy IP z prywatnych sieci, żeby renderer nie mógł skanować LAN-u
+const MOD_URL_ALLOWED_HOSTS = [
+  'github.com', 'www.github.com', 'raw.githubusercontent.com',
+  'objects.githubusercontent.com', 'githubusercontent.com', 'www.githubusercontent.com',
+  'kaitowicz.github.io',
+];
+const isPrivateIp = (host) => {
+  const h = host.replace(/^\[|\]$/g, '');
+  if (h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(h)) {
+    const [a, b] = h.split('.').map(Number);
+    return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || a === 0;
+  }
+  return h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd');
+};
+const isAllowedModUrl = (u) => {
+  const host = u.hostname.toLowerCase();
+  if (isPrivateIp(host)) return false;
+  return MOD_URL_ALLOWED_HOSTS.some((d) => host === d || host.endsWith('.' + d));
+};
+
 ipcMain.handle('mods:import-url', async (_e, url) => {
   let u;
   try { u = new URL(String(url || '')); } catch (_) { return { ok: false, error: 'nieprawidłowy URL' }; }
   if (!/^https?:$/.test(u.protocol)) return { ok: false, error: 'dozwolone tylko http(s)' };
+  if (!isAllowedModUrl(u)) return { ok: false, error: 'host spoza allowlisty (dozwolone: GitHub)' };
   const tmpZip = path.join(os.tmpdir(), `bluetube-mod-${Date.now()}-${Math.random().toString(36).slice(2)}.zip`);
   const sendPct = (pct) => { try { mainWindow?.webContents.send('mods:dl-progress', { url: u.href, pct }); } catch (_) {} };
   try {
@@ -522,85 +640,27 @@ ipcMain.handle('mods:open-folder', () => {
   return shell.openPath(userModsDir);
 });
 
-const client = async () => {
-  if (!ytmusic) {
+let clientPromise = null;
+const client = () => {
+  clientPromise ||= (async () => {
     const visitorData = await getVisitorData();
     const options = { timeoutMs: 60000, retry: 2, ...(visitorData ? { visitorData } : {}) };
     try {
       if (fs.existsSync(authFile)) ytmusic = await YTMusic.fromAuthFile(authFile, options);
       else ytmusic = new YTMusic(options);
     } catch (e) {
-      fs.unlinkSync(authFile);
+      try { fs.unlinkSync(authFile); } catch (_) {}
       ytmusic = new YTMusic(options);
     }
-  }
-  return ytmusic;
+    return ytmusic;
+  })();
+  return clientPromise;
 };
 
 const safeCall = async (fn) => {
   try { return await fn(); }
   catch (error) {
     throw new Error(error?.message || 'Nie udało się pobrać danych z YouTube Music.');
-  }
-};
-
-const VERSION_INFO_URL = 'https://kaitowicz.github.io/bluetube/version_info.json';
-const appVersion = app.getVersion();
-
-const parseVersion = (version) => String(version || '').split('.').map((n) => parseInt(n, 10) || 0);
-const isNewerVersion = (a, b) => {
-  const va = parseVersion(a);
-  const vb = parseVersion(b);
-  for (let i = 0; i < Math.max(va.length, vb.length); i += 1) {
-    const diff = (va[i] || 0) - (vb[i] || 0);
-    if (diff !== 0) return diff > 0;
-  }
-  return false;
-};
-
-const checkVersionStatus = async () => {
-  try {
-    const res = await net.fetch(`${VERSION_INFO_URL}?t=${Date.now()}`, {
-      signal: AbortSignal.timeout(8000),
-      headers: { 'User-Agent': 'bluetube-music', 'Cache-Control': 'no-cache' },
-    });
-    if (!res.ok) return { ok: true };
-    const data = await res.json();
-    const versions = Array.isArray(data?.versions) ? data.versions : [];
-    const current = versions.find((v) => v?.version === appVersion);
-    if (!current || current.status === 'stable') return { ok: true };
-
-    const stable = versions
-      .filter((v) => v?.status === 'stable' && v?.url && isNewerVersion(v.version, appVersion))
-      .sort((a, b) => (isNewerVersion(a.version, b.version) ? -1 : 1))[0];
-
-    if (stable) {
-      const { response } = await dialog.showMessageBox({
-        type: 'warning',
-        title: 'Nieoficjalna wersja',
-        message: `Używasz wersji ${appVersion}, która jest oznaczona jako ${current.status}.`,
-        detail: `Zalecana jest wersja ${stable.version}.\nPobierz ją ręcznie, zainstaluj i usuń starą wersję.`,
-        buttons: ['Otwórz pobieranie', 'Zamknij'],
-        defaultId: 0,
-        cancelId: 1,
-      });
-      if (response === 0) shell.openExternal(stable.url);
-      app.quit();
-      return { ok: false };
-    }
-
-    await dialog.showMessageBox({
-      type: 'info',
-      title: 'Wersja w trakcie testów',
-      message: `Używasz wersji ${appVersion}, która jest oznaczona jako ${current.status}.`,
-      detail: 'Nie ma jeszcze stabilnego wydania nowszego niż ta wersja. Poczekaj na kolejne wydanie.',
-      buttons: ['Zamknij'],
-      defaultId: 0,
-    });
-    app.quit();
-    return { ok: false };
-  } catch (_) {
-    return { ok: true };
   }
 };
 
@@ -637,20 +697,63 @@ const simplify = (item = {}) => ({
   description: item.description || '',
 });
 
+// jedna instancja — drugie odpalenie tylko fokusuje istniejące okno (jak Discord)
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    showMainWindow();
+  });
+}
+
 app.whenReady().then(async () => {
+  lap('whenReady');
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
     callback({ requestHeaders: { ...details.requestHeaders, 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36' } });
   });
-  const versionCheck = await checkVersionStatus();
-  if (!versionCheck.ok) return;
-  await client();
   createWindow();
+  createTray();
+  lap('window-created');
   discord.init();
+  // client YTMusic inicjalizuje się w tle — nie blokuje otwarcia okna;
+  // IPC handlery same zawołają client() gdy będą potrzebne
+  client().then(() => lap('ytmusic-ready')).catch(() => {});
+  // Auto-update: tylko w zbudowanej aplikacji — updater czyta latest.yml
+  // z GitHub Releases (publish config w package.json) i porównuje z package.json version.
+  if (app.isPackaged) {
+    try {
+      const { autoUpdater } = require('electron-updater');
+      autoUpdater.autoDownload = false; // pobieranie dopiero po kliknięciu w modalu
+      const sendUpdate = (state) => { try { mainWindow?.webContents.send('update:event', state); } catch (_) {} };
+      autoUpdater.on('error', () => {});
+      autoUpdater.on('update-available', (info) => {
+        const rn = info?.releaseNotes;
+        const notes = Array.isArray(rn) ? rn.map((n) => n?.note || '').filter(Boolean).join('\n') : (rn || '');
+        sendUpdate({ status: 'available', version: info?.version, notes: String(notes).slice(0, 2000) });
+      });
+      autoUpdater.on('download-progress', (p) => sendUpdate({ status: 'downloading', percent: Math.round(p?.percent || 0) }));
+      autoUpdater.on('update-not-available', () => sendUpdate({ status: 'idle' }));
+      autoUpdater.on('update-downloaded', () => sendUpdate({ status: 'downloaded', version: autoUpdater.updateInfo?.version }));
+      ipcMain.handle('update:download', async () => {
+        try { await autoUpdater.downloadUpdate(); return true; } catch (_) { return false; }
+      });
+      ipcMain.handle('update:install', () => {
+        try { isQuitting = true; autoUpdater.quitAndInstall(); return true; } catch (_) { return false; }
+      });
+      autoUpdater.checkForUpdates().catch(() => {});
+    } catch (_) {}
+  }
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('before-quit', () => { discord.destroy(); });
+app.on('window-all-closed', () => {
+  // z trayem apka przeżywa zamknięcie okna — quit tylko przy isQuitting
+  // (tray menu / power button / autoUpdater.quitAndInstall)
+  if (process.platform !== 'darwin' && (!tray || isQuitting)) app.quit();
+});
+app.on('before-quit', () => { discord.destroy(); tray?.destroy(); tray = null; });
+ipcMain.handle('win:quit', () => { isQuitting = true; app.quit(); return true; });
 ipcMain.on('discord:presence', (_e, data) => { discord.update(data).catch(() => {}); });
 ipcMain.handle('discord:get-config', () => discord.getConfig());
 ipcMain.handle('discord:set-config', (_e, cfg) => discord.setConfig(cfg || {}));
@@ -1115,6 +1218,7 @@ ipcMain.handle('yt:account', async () => {
   }
 });
 const stopLoginWatch = () => {
+  if (loginPollTimer) { clearInterval(loginPollTimer); loginPollTimer = null; }
   if (loginCookieHandler && loginSession) {
     loginSession.cookies.removeListener('changed', loginCookieHandler);
     loginCookieHandler = null;
@@ -1141,13 +1245,13 @@ const tryFinishLogin = async () => {
   if (loginBusy) return false;
   loginBusy = true;
   try {
-    const headers = await authHeadersFromCookies();
+    const [headers, visitorData] = await Promise.all([authHeadersFromCookies(), getVisitorData()]);
     if (!headers.cookie.includes('SAPISID') && !headers.cookie.includes('LOGIN_INFO')) return false;
-    const visitorData = await getVisitorData();
     const yt = new YTMusic({ auth: headers, timeoutMs: 60000, retry: 2, visitorData });
     currentAccount = await yt.getAccountInfo();
     fs.writeFileSync(authFile, JSON.stringify(headers));
     ytmusic = yt;
+    clientPromise = Promise.resolve(yt);
     stopLoginWatch();
     mainWindow.webContents.send('yt:account-ready', currentAccount);
     return true;
@@ -1172,21 +1276,25 @@ ipcMain.handle('yt:login', async () => {
     modal: true,
     title: 'Zaloguj się — bluetube music',
     icon: path.join(__dirname, 'icon.ico'),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, session: ls },
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, session: ls },
   });
   loginWindow.setMenuBarVisibility(false);
   loginWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    try {
+      if (/^https?:$/.test(new URL(url).protocol)) shell.openExternal(url);
+    } catch (_) {}
     return { action: 'deny' };
   });
   let harvestNavigated = false;
   loginWindow.on('closed', () => {
+    if (loginPollTimer) { clearInterval(loginPollTimer); loginPollTimer = null; }
     if (loginCookieHandler && ls) {
       ls.cookies.removeListener('changed', loginCookieHandler);
       loginCookieHandler = null;
     }
     loginWindow = null;
     loginBusy = false;
+    mainWindow?.webContents.send('yt:login-state', { state: 'idle' });
   });
   loginCookieHandler = (_event, cookie, _cause, removed) => {
     if (removed) return;
@@ -1196,17 +1304,20 @@ ipcMain.handle('yt:login', async () => {
       harvestNavigated = true;
       setTimeout(() => {
         if (loginWindow && !loginWindow.isDestroyed()) loginWindow.loadURL('https://music.youtube.com/');
-      }, 1200);
+      }, 800);
       return;
     }
     tryFinishLogin();
   };
   ls.cookies.on('changed', loginCookieHandler);
+  // polling — wyłapuje dojrzałe ciastka szybciej niż same eventy nawigacji
+  loginPollTimer = setInterval(() => { if (loginWindow && !loginWindow.isDestroyed()) tryFinishLogin(); }, 800);
   loginWindow.webContents.on('did-stop-loading', () => {
     const url = loginWindow?.webContents.getURL() || '';
-    if (url.includes('music.youtube.com')) setTimeout(tryFinishLogin, 1200);
+    if (url.includes('music.youtube.com')) setTimeout(tryFinishLogin, 600);
   });
   loginWindow.loadURL('https://accounts.google.com/');
+  mainWindow?.webContents.send('yt:login-state', { state: 'waiting' });
   return true;
 });
 ipcMain.handle('yt:logout', async () => {
@@ -1217,5 +1328,6 @@ ipcMain.handle('yt:logout', async () => {
   if (loginSession) await loginSession.clearStorageData().catch(() => {});
   const visitorData = await getVisitorData();
   ytmusic = new YTMusic({ timeoutMs: 60000, retry: 2, visitorData });
+  clientPromise = Promise.resolve(ytmusic);
   return true;
 });

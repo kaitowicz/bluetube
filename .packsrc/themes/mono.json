@@ -1,0 +1,33 @@
+{
+  "id": "mono",
+  "name": "Monochrom",
+  "colors": {
+    "bg": "#0a0a0d",
+    "bg-2": "#101016",
+    "bg-3": "#08080b",
+    "bg-4": "#050507",
+    "surface": "#14141b",
+    "panel": "rgba(22,22,30,.55)",
+    "panel-2": "rgba(30,30,40,.6)",
+    "panel-3": "#2a2a36",
+    "inset": "#0e0e13",
+    "row": "#1a1a22",
+    "thumb": "#20202b",
+    "elevated": "#16161e",
+    "field": "#0a0a10",
+    "text": "#f1f5f9",
+    "muted": "#9aa7b8",
+    "faint": "#6b7686",
+    "blue": "#94a3b8",
+    "blue-2": "#cbd5e1",
+    "blue-deep": "#64748b",
+    "blue-mid": "#7d8aa0",
+    "accent": "#e2e8f0",
+    "accent-hi": "#f8fafc",
+    "accent2": "#94a3b8",
+    "danger": "#f87171",
+    "orange": "#fbbf24",
+    "success": "#a3e635",
+    "on-accent": "#0b0f14"
+  }
+}

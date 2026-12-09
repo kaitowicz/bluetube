@@ -1,0 +1,73 @@
+/* name: Pink Dino */
+/* motyw playera — „ zabawka": gruba okładka z białą ramką, kwadratowe
+   przyciski-pill, gruby zaokrąglony postęp, dino jako watermark. */
+.player {
+  height: 116px;
+  background:
+    url("https://raw.githubusercontent.com/kaitowicz/bluetube-mods/main/assets/dino.webp") no-repeat right 24px center / auto 74px,
+    linear-gradient(180deg, rgba(255,93,162,.08), transparent 45%),
+    linear-gradient(180deg, rgba(44,16,36,.97), rgba(18,6,20,.98));
+  border-top: 1px solid rgba(255,158,207,.45);
+}
+.player::before {
+  height: 100%;
+  top: 0;
+  background: radial-gradient(45% 140% at 50% -20%, rgba(199,125,255,.14), transparent 70%);
+}
+.player::after {
+  content: '';
+  position: absolute;
+  right: 8px;
+  bottom: 0;
+  width: 52px;
+  height: 52px;
+  background: url("https://raw.githubusercontent.com/kaitowicz/bluetube-mods/main/assets/dino.webp") center / contain no-repeat;
+  opacity: .35;
+  pointer-events: none;
+}
+
+.player-art {
+  width: 80px;
+  height: 80px;
+  border-radius: 20px;
+  border: 3px solid rgba(255,220,240,.7);
+  box-shadow: 0 6px 20px rgba(0,0,0,.5), 0 0 22px rgba(255,93,162,.3);
+}
+.is-playing .player-art { border-color: #ff5da2; }
+.player-meta strong { color: #fff0f7; font-size: 15px; font-weight: 800; }
+.player-meta small { color: #ffb0d9; font-weight: 500; }
+
+.player-controls { gap: 10px; }
+.icon-btn {
+  border-radius: 12px;
+  color: #ffb0d9;
+  transition: transform .15s, background .15s;
+}
+.icon-btn:hover { color: #fff; background: rgba(255,93,162,.16); transform: scale(1.1); }
+.icon-btn.active { color: #d9b8ff; background: rgba(199,125,255,.22); }
+
+.play-btn {
+  width: 54px;
+  height: 54px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #ff5da2, #c77dff);
+  box-shadow: 0 6px 22px rgba(255,93,162,.55), inset 0 2px 0 rgba(255,255,255,.45);
+}
+.play-btn:hover { transform: scale(1.08) rotate(-4deg); box-shadow: 0 8px 28px rgba(255,93,162,.7), inset 0 2px 0 rgba(255,255,255,.45); }
+
+.player-progress { width: min(600px, 100%); }
+.player-progress span { color: #ffb0d9; font-size: 10.5px; font-weight: 700; }
+.progress {
+  height: 10px;
+  border-radius: 6px;
+  background: rgba(255,158,207,.16);
+}
+.progress-fill {
+  border-radius: 6px;
+  background: linear-gradient(90deg, #ff5da2, #c77dff, #ff9ecf);
+  box-shadow: 0 0 16px rgba(255,93,162,.65);
+}
+.progress::after { display: none; }
+
+.viz { height: 38px; opacity: .95; }
+.player-right input[type='range'] { accent-color: #ff5da2; }

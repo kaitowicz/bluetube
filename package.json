@@ -1,7 +1,7 @@
 {
   "name": "bluetube-music",
   "productName": "bluetube music",
-  "version": "3.0.0",
+  "version": "3.1.3",
   "description": "bluetube music — klient YouTube Music na desktop",
   "main": "main.js",
   "scripts": {
@@ -41,8 +41,10 @@
       "icon": "icon.ico"
     },
     "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
+      "oneClick": true,
+      "include": "installer.nsh",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerSidebar": "build/installerSidebar.bmp",
       "shortcutName": "bluetube music"
     },
     "portable": {
@@ -66,6 +68,7 @@
   "type": "commonjs",
   "dependencies": {
     "@xhayper/discord-rpc": "^1.5.1",
+    "electron-updater": "^6.8.11",
     "yt-music-node": "^0.1.2"
   },
   "devDependencies": {

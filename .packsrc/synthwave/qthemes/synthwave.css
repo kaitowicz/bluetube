@@ -1,0 +1,117 @@
+/* name: Synthwave */
+/* motyw kolejki — VINYL: okładki-duże koła wirujące przy odtwarzaniu,
+   neonowe karty, meta pod spodem. */
+.queue-panel {
+  background:
+    repeating-linear-gradient(115deg, rgba(255,46,154,.03) 0 2px, transparent 2px 14px),
+    linear-gradient(180deg, rgba(20,4,44,.96), rgba(10,1,26,.98));
+  border-left: 1px solid rgba(255,46,154,.4);
+  box-shadow: -8px 0 30px rgba(255,46,154,.12);
+}
+.queue-panel .queue-head,
+.queue-panel .queue-list { width: 320px; }
+
+.queue-head {
+  padding: 16px 16px 11px;
+  border-bottom: 1px solid rgba(255,46,154,.25);
+  background: linear-gradient(180deg, rgba(255,46,154,.1), transparent);
+}
+.queue-head h3 {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+  color: #ff7ac8;
+  text-shadow: 0 0 12px rgba(255,46,154,.7);
+}
+.queue-actions { gap: 4px; }
+.queue-panel .queue-actions .btn,
+.queue-panel .queue-actions .icon-btn {
+  border-radius: 10px;
+  border: 1px solid rgba(0,229,255,.4);
+  background: rgba(30,10,60,.75);
+  color: #8feaff;
+  box-shadow: 0 0 10px rgba(0,229,255,.15);
+}
+.queue-panel .queue-actions .btn:hover,
+.queue-panel .queue-actions .icon-btn:hover {
+  background: rgba(60,20,110,.85);
+  color: #eaffff;
+  border-color: rgba(0,229,255,.7);
+  box-shadow: 0 0 16px rgba(0,229,255,.4);
+}
+
+.queue-selbar {
+  border-bottom-color: rgba(255,46,154,.25);
+  background: rgba(20,4,44,.97);
+}
+.queue-panel .queue-selbar .btn {
+  border-radius: 10px;
+  border: 1px solid rgba(255,46,154,.35);
+  background: rgba(48,14,80,.75);
+  color: #ff9ecf;
+}
+.queue-panel .queue-selbar .btn:hover { background: rgba(90,25,140,.85); color: #ffd6ec; }
+.queue-panel .queue-selbar .btn-primary {
+  background: linear-gradient(135deg, #ff2e9a, #7b2ff7);
+  border-color: transparent;
+  color: #fff;
+  box-shadow: 0 0 18px rgba(255,46,154,.5);
+}
+
+.queue-list {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.queue-item {
+  padding: 10px 12px;
+  gap: 12px;
+  border: 1px solid rgba(255,126,200,.15);
+  border-radius: 14px;
+  background: linear-gradient(120deg, rgba(40,14,74,.55), rgba(26,8,52,.5));
+  transition: background .18s, border-color .18s, box-shadow .18s;
+}
+.queue-item::before { display: none; }
+.queue-item.sel-mode::before { display: none; }
+.queue-item:hover {
+  background: linear-gradient(120deg, rgba(70,24,120,.6), rgba(44,14,84,.55));
+  border-color: rgba(255,46,154,.45);
+  box-shadow: 0 0 18px rgba(255,46,154,.15);
+}
+.queue-item.current {
+  background: linear-gradient(90deg, rgba(255,46,154,.2), rgba(0,229,255,.08));
+  border-color: rgba(255,126,200,.6);
+  box-shadow: 0 0 22px rgba(255,46,154,.2), inset 0 0 0 1px rgba(255,126,200,.25);
+}
+
+/* duże okładki-„płyty" */
+.queue-item .thumb { order: 3; flex: none; }
+.queue-item .q-main { order: 1; }
+.queue-item .q-remove { order: 2; }
+.queue-item img {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 2px solid rgba(255,126,200,.5);
+  box-shadow: 0 0 14px rgba(255,46,154,.25), inset 0 0 0 4px rgba(10,1,26,.6);
+  object-fit: cover;
+}
+.queue-item.current img {
+  border-color: rgba(0,229,255,.7);
+  box-shadow: 0 0 18px rgba(0,229,255,.4), inset 0 0 0 4px rgba(10,1,26,.6);
+  animation: vinylSpin 5s linear infinite;
+}
+@keyframes vinylSpin { to { transform: rotate(360deg); } }
+.queue-item .q-title { font-size: 13px; font-weight: 600; }
+.queue-item .q-artist { font-size: 11px; color: #a97fd0; }
+.queue-item.current .q-title { color: #ffd6ec; }
+
+.queue-item .q-check { border-radius: 6px; border-color: rgba(255,126,200,.5); }
+.queue-item.selected { background: rgba(255,46,154,.16); border-color: rgba(255,126,200,.55); }
+.queue-item.selected .q-title { color: #ffe4f3; }
+
+.queue-item.drop-before { box-shadow: 0 -2px 0 #ff2e9a; }
+.queue-item.drop-after { box-shadow: 0 2px 0 #ff2e9a; }

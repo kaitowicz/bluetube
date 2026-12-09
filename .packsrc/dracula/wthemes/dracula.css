@@ -1,0 +1,36 @@
+/* name: Dracula */
+/* motyw widgetu — edytorski motyw: fioletowe szkło, lawendowe poświaty,
+   podświetlony eq, tekst w kolorze „foreground" #f8f8f2. */
+#card[data-theme="dracula"] {
+  background:
+    linear-gradient(160deg, rgba(40,42,54,.78) 0%, rgba(25,26,38,.85) 60%, rgba(30,32,48,.85) 100%);
+  -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  backdrop-filter: blur(12px) saturate(1.2);
+  border-color: rgba(189,147,249,.45);
+  box-shadow:
+    0 18px 50px rgba(10,8,25,.6),
+    0 0 34px rgba(189,147,249,.14),
+    inset 0 1px 0 rgba(248,248,242,.2);
+}
+#card[data-theme="dracula"]::before {
+  display: block;
+  height: 100%;
+  top: 0;
+  background:
+    radial-gradient(55% 90% at 15% -10%, rgba(189,147,249,.16), transparent 60%),
+    radial-gradient(50% 80% at 85% -10%, rgba(255,121,198,.1), transparent 60%);
+}
+#card[data-theme="dracula"] #art {
+  border-color: rgba(189,147,249,.5);
+  box-shadow: 0 8px 22px rgba(0,0,0,.5), 0 0 18px rgba(189,147,249,.25);
+}
+#card[data-theme="dracula"] #eq i {
+  background: linear-gradient(180deg, #d9b8ff, #bd93f9);
+  box-shadow: 0 0 9px #bd93f9;
+}
+#card[data-theme="dracula"] #time { color: #e8e4ff; text-shadow: 0 0 10px rgba(189,147,249,.5); }
+#card[data-theme="dracula"] #bar { background: rgba(98,114,164,.35); }
+#card[data-theme="dracula"] #fill {
+  background: linear-gradient(90deg, #bd93f9, #ff79c6);
+  box-shadow: 0 0 12px rgba(189,147,249,.55);
+}

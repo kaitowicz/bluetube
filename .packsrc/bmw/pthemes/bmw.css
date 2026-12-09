@@ -1,0 +1,48 @@
+/* name: BMW */
+/* motyw playera — czysty premium: granat, srebrny postęp,
+   niebieski play, subtelne poświaty. */
+.player {
+  height: 108px;
+  background:
+    radial-gradient(45% 140% at 50% -20%, rgba(77,141,255,.1), transparent 70%),
+    linear-gradient(180deg, rgba(16,26,48,.97), rgba(8,14,28,.98));
+  border-top: 1px solid rgba(154,168,189,.35);
+}
+.player::before {
+  height: 100%;
+  top: 0;
+  background: linear-gradient(90deg, transparent, rgba(122,168,255,.18), transparent);
+  opacity: .5;
+}
+
+.player-art {
+  border-radius: 12px;
+  border: 1px solid rgba(192,200,220,.4);
+  box-shadow: 0 6px 18px rgba(0,0,0,.5), 0 0 16px rgba(61,123,255,.18);
+}
+.player-meta strong { color: #eef2f8; font-weight: 600; letter-spacing: .02em; }
+.player-meta small { color: #8a99b5; }
+
+.icon-btn { border-radius: 9px; color: #aab8d0; }
+.icon-btn:hover { color: #eef2f8; background: rgba(77,141,255,.15); }
+.icon-btn.active { color: #9cc4ff; background: rgba(61,123,255,.2); }
+
+.play-btn {
+  border-radius: 14px;
+  background: linear-gradient(135deg, #3d7bff, #1c4fc4);
+  box-shadow: 0 6px 20px rgba(61,123,255,.45), inset 0 1px 0 rgba(255,255,255,.3);
+}
+.play-btn:hover { box-shadow: 0 8px 26px rgba(61,123,255,.6), inset 0 1px 0 rgba(255,255,255,.3); }
+
+.progress {
+  height: 6px;
+  border-radius: 4px;
+  background: rgba(154,168,189,.2);
+}
+.progress-fill {
+  background: linear-gradient(90deg, #1c4fc4, #4d8dff, #86b8e0);
+  box-shadow: 0 0 12px rgba(61,123,255,.55);
+}
+.player-progress span { color: #8a99b5; font-size: 10.5px; }
+
+.player-right input[type='range'] { accent-color: #4d8dff; }

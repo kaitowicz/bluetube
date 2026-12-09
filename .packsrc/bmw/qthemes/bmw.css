@@ -1,0 +1,106 @@
+/* name: BMW */
+/* motyw kolejki — premium: granatowe szkło, srebrne krawędzie,
+   BMW-niebieski akcent, okładki z chromowanym ringiem. */
+.queue-panel {
+  background:
+    radial-gradient(80% 40% at 50% 0%, rgba(77,141,255,.08), transparent 70%),
+    linear-gradient(180deg, rgba(16,26,48,.96), rgba(8,14,28,.98));
+  border-left: 1px solid rgba(154,168,189,.3);
+}
+.queue-panel .queue-head,
+.queue-panel .queue-list { width: 314px; }
+
+.queue-head {
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid rgba(154,168,189,.2);
+  background: linear-gradient(180deg, rgba(154,168,189,.07), transparent);
+}
+.queue-head h3 {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .28em;
+  text-transform: uppercase;
+  color: #c8d4e8;
+}
+.queue-actions { gap: 4px; }
+.queue-panel .queue-actions .btn,
+.queue-panel .queue-actions .icon-btn {
+  border-radius: 9px;
+  border: 1px solid rgba(154,168,189,.35);
+  background: rgba(24,36,64,.7);
+  color: #aab8d0;
+}
+.queue-panel .queue-actions .btn:hover,
+.queue-panel .queue-actions .icon-btn:hover {
+  background: rgba(44,63,110,.85);
+  color: #eef2f8;
+  border-color: rgba(122,168,255,.6);
+}
+
+.queue-selbar {
+  border-bottom-color: rgba(154,168,189,.2);
+  background: rgba(11,17,32,.97);
+}
+.queue-panel .queue-selbar .btn {
+  border-radius: 9px;
+  border: 1px solid rgba(154,168,189,.35);
+  background: rgba(24,36,64,.7);
+  color: #aab8d0;
+}
+.queue-panel .queue-selbar .btn:hover { background: rgba(44,63,110,.85); color: #eef2f8; }
+.queue-panel .queue-selbar .btn-primary {
+  background: linear-gradient(135deg, #3d7bff, #1c4fc4);
+  border-color: transparent;
+  color: #eef4ff;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgba(61,123,255,.4);
+}
+
+.queue-list {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.queue-item {
+  padding: 9px 11px;
+  gap: 11px;
+  border: 1px solid rgba(154,168,189,.16);
+  border-radius: 12px;
+  background: linear-gradient(120deg, rgba(26,39,69,.55), rgba(18,28,52,.5));
+  transition: background .18s, border-color .18s, box-shadow .18s;
+}
+.queue-item::before { display: none; }
+.queue-item.sel-mode::before { display: none; }
+.queue-item:hover {
+  background: linear-gradient(120deg, rgba(44,63,110,.6), rgba(30,44,78,.55));
+  border-color: rgba(122,168,255,.45);
+}
+.queue-item.current {
+  background: linear-gradient(90deg, rgba(77,141,255,.2), rgba(134,184,224,.08));
+  border-color: rgba(122,168,255,.55);
+  box-shadow: 0 0 20px rgba(61,123,255,.18), inset 0 0 0 1px rgba(122,168,255,.25);
+}
+
+.queue-item .q-main { order: 1; }
+.queue-item .thumb { order: 3; }
+.queue-item .q-remove { order: 2; }
+.queue-item img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid rgba(192,200,220,.35);
+  box-shadow: 0 0 0 2px rgba(11,17,32,.7), 0 4px 10px rgba(0,0,0,.4);
+}
+.queue-item.current img { border-color: rgba(122,168,255,.7); box-shadow: 0 0 0 2px rgba(11,17,32,.7), 0 0 14px rgba(61,123,255,.35); }
+.queue-item .q-title { font-size: 13px; font-weight: 600; letter-spacing: .01em; }
+.queue-item .q-artist { font-size: 11px; color: #8a99b5; }
+.queue-item.current .q-title { color: #cfe0ff; }
+
+.queue-item .q-check { border-radius: 7px; border-color: rgba(122,168,255,.5); }
+.queue-item.selected { background: rgba(77,141,255,.15); border-color: rgba(122,168,255,.55); }
+.queue-item.selected .q-title { color: #e8f0ff; }
+
+.queue-item.drop-before { box-shadow: 0 -2px 0 #4d8dff; }
+.queue-item.drop-after { box-shadow: 0 2px 0 #4d8dff; }

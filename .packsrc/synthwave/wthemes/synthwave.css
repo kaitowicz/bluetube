@@ -1,0 +1,43 @@
+/* name: Synthwave */
+/* motyw widgetu — neon retro: ciemne fioletowe szkło, róże/cyjanowe
+   pasma zorzy jak zachód słońca, podświetlony eq. */
+#card[data-theme="synthwave"] {
+  background:
+    repeating-linear-gradient(115deg, rgba(0,229,255,.03) 0 2px, transparent 2px 16px),
+    linear-gradient(160deg, rgba(24,6,50,.78) 0%, rgba(12,2,30,.82) 60%, rgba(30,6,48,.85) 100%);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  border-color: rgba(255,126,200,.45);
+  box-shadow:
+    0 18px 50px rgba(5,0,15,.65),
+    0 0 40px rgba(255,46,154,.16),
+    inset 0 1px 0 rgba(255,200,230,.25);
+}
+#card[data-theme="synthwave"]::before {
+  display: block;
+  height: 40%;
+  top: 0;
+  background:
+    radial-gradient(70% 120% at 30% -10%, rgba(255,46,154,.22), transparent 60%),
+    radial-gradient(60% 110% at 75% -15%, rgba(0,229,255,.14), transparent 60%),
+    linear-gradient(180deg, rgba(123,47,247,.18), transparent);
+  -webkit-mask-image: linear-gradient(180deg, #000 50%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 50%, transparent 100%);
+}
+#card[data-theme="synthwave"] #art {
+  border-color: rgba(255,126,200,.55);
+  box-shadow: 0 8px 22px rgba(0,0,0,.5), 0 0 22px rgba(255,46,154,.35);
+}
+#card[data-theme="synthwave"] #eq i {
+  background: linear-gradient(180deg, #ff7ac8, #ff2e9a);
+  box-shadow: 0 0 10px #ff2e9a;
+}
+#card[data-theme="synthwave"] #time {
+  color: #ff9ecf;
+  text-shadow: 0 0 12px rgba(255,46,154,.7);
+}
+#card[data-theme="synthwave"] #bar { background: rgba(255,126,200,.16); }
+#card[data-theme="synthwave"] #fill {
+  background: linear-gradient(90deg, #7b2ff7, #ff2e9a, #00e5ff);
+  box-shadow: 0 0 14px rgba(255,46,154,.6);
+}

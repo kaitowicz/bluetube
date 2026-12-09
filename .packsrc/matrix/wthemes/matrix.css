@@ -1,0 +1,42 @@
+/* name: Matrix */
+/* motyw widgetu — terminal CRT: czerń, jaskrawa zieleń, scanlines,
+   podświetlony eq, napis „system.out" w stylu hackera. */
+#card[data-theme="matrix"] {
+  background:
+    repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 3px),
+    linear-gradient(160deg, rgba(2,14,6,.9) 0%, rgba(1,8,4,.94) 100%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border-color: rgba(0,255,65,.45);
+  box-shadow:
+    0 16px 44px rgba(0,0,0,.7),
+    0 0 30px rgba(0,255,65,.18),
+    inset 0 0 0 1px rgba(0,255,65,.15);
+}
+#card[data-theme="matrix"]::before {
+  display: block;
+  height: 100%;
+  top: 0;
+  background:
+    repeating-linear-gradient(90deg, rgba(0,255,65,.025) 0 2px, transparent 2px 4px),
+    radial-gradient(60% 90% at 50% 0%, rgba(0,255,65,.08), transparent 65%);
+}
+#card[data-theme="matrix"] #art {
+  border-color: rgba(0,255,65,.5);
+  box-shadow: 0 8px 22px rgba(0,0,0,.6), 0 0 20px rgba(0,255,65,.3);
+  filter: saturate(.7) contrast(1.15);
+}
+#card[data-theme="matrix"] #eq i {
+  background: linear-gradient(180deg, #b6ffce, #00ff41);
+  box-shadow: 0 0 10px #00ff41;
+}
+#card[data-theme="matrix"] #time {
+  color: #7bffb0;
+  font-family: Consolas, monospace;
+  text-shadow: 0 0 10px rgba(0,255,65,.7);
+}
+#card[data-theme="matrix"] #bar { background: rgba(0,255,65,.15); }
+#card[data-theme="matrix"] #fill {
+  background: linear-gradient(90deg, #00873a, #00ff41, #7bffb0);
+  box-shadow: 0 0 12px rgba(0,255,65,.6);
+}

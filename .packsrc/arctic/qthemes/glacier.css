@@ -1,0 +1,104 @@
+/* name: Glacier */
+/* motyw kolejki — głęboki lodowiec: ciemnoniebieskie szkło, subtelny
+   wzór kryształów lodu (SVG data-URI) w tle panelu, cyanowy akcent. */
+.queue-panel {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56' viewBox='0 0 56 56'%3E%3Cg fill='none' stroke='rgba(125,211,252,0.07)' stroke-width='1'%3E%3Cpath d='M28,4 L50,16 L50,40 L28,52 L6,40 L6,16 Z'/%3E%3Cpath d='M28,4 L28,52 M6,16 L50,40 M50,16 L6,40'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(180deg, rgba(6,18,38,.95), rgba(3,10,24,.97));
+  background-size: 56px 56px, 100% 100%;
+  border-left: 1px solid rgba(125,211,252,.22);
+}
+.queue-panel .queue-head,
+.queue-panel .queue-list { width: 314px; }
+
+.queue-head {
+  padding: 16px 16px 11px;
+  border-bottom: 1px solid rgba(125,211,252,.16);
+  background: linear-gradient(180deg, rgba(125,211,252,.08), transparent);
+}
+.queue-head h3 {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .26em;
+  text-transform: uppercase;
+  color: #9fd8f5;
+}
+.queue-actions { gap: 4px; }
+.queue-panel .queue-actions .btn,
+.queue-panel .queue-actions .icon-btn {
+  border-radius: 8px;
+  border: 1px solid rgba(125,211,252,.25);
+  background: rgba(14,42,74,.7);
+  color: #a8d8f0;
+}
+.queue-panel .queue-actions .btn:hover,
+.queue-panel .queue-actions .icon-btn:hover {
+  background: rgba(30,70,115,.8);
+  color: #e0f4ff;
+  border-color: rgba(125,211,252,.45);
+}
+
+.queue-selbar {
+  border-bottom-color: rgba(125,211,252,.16);
+  background: rgba(6,18,38,.95);
+}
+.queue-panel .queue-selbar .btn {
+  border-radius: 8px;
+  border: 1px solid rgba(125,211,252,.25);
+  background: rgba(14,42,74,.7);
+  color: #a8d8f0;
+}
+.queue-panel .queue-selbar .btn:hover { background: rgba(30,70,115,.8); color: #e0f4ff; }
+.queue-panel .queue-selbar .btn-primary {
+  background: linear-gradient(135deg, #38bdf8, #22d3ee);
+  border-color: transparent;
+  color: #03263f;
+}
+
+.queue-list {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.queue-item {
+  padding: 8px 10px;
+  gap: 10px;
+  border: 1px solid rgba(125,190,255,.12);
+  border-radius: 10px;
+  background: linear-gradient(120deg, rgba(13,40,72,.5), rgba(10,28,54,.45));
+  transition: background .18s, border-color .18s, box-shadow .18s;
+}
+.queue-item::before { display: none; }
+.queue-item.sel-mode::before { display: none; }
+.queue-item:hover {
+  background: linear-gradient(120deg, rgba(24,64,110,.6), rgba(16,44,80,.55));
+  border-color: rgba(125,211,252,.38);
+}
+.queue-item.current {
+  background: linear-gradient(90deg, rgba(56,189,248,.2), rgba(34,211,238,.08));
+  border-color: rgba(125,211,252,.55);
+  box-shadow: 0 0 22px rgba(56,189,248,.16), inset 0 0 0 1px rgba(125,211,252,.25);
+}
+
+.queue-item .q-main { order: 1; }
+.queue-item .thumb { order: 3; }
+.queue-item .q-remove { order: 2; }
+.queue-item img {
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+  border: 1px solid rgba(186,230,253,.3);
+}
+.queue-item.current img { border-color: rgba(125,211,252,.65); }
+.queue-item .q-title { font-size: 13px; }
+.queue-item .q-artist { font-size: 11px; color: #8fb8d8; }
+.queue-item.current .q-title { color: #bae6fd; }
+
+.queue-item .q-check { border-radius: 6px; border-color: rgba(125,211,252,.45); }
+.queue-item.selected { background: rgba(56,189,248,.18); border-color: rgba(125,211,252,.5); }
+.queue-item.selected .q-title { color: #e0f4ff; }
+
+.queue-item.drop-before { box-shadow: 0 -2px 0 #7dd3fc; }
+.queue-item.drop-after { box-shadow: 0 2px 0 #7dd3fc; }
