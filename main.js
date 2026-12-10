@@ -1,4 +1,4 @@
-const path = require('path');
+  const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
@@ -128,6 +128,21 @@ const createWindow = () => {
     },
   });
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  // Renderer ma w preload całe API aplikacji. Obca strona otwarta w tym oknie
+  // dostałaby to samo API, więc blokujemy nawigację poza pliki aplikacji i window.open.
+  const appRoot = path.join(__dirname, 'renderer') + path.sep;
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const u = new URL(url);
+      if (/^https?:$/.test(u.protocol)) shell.openExternal(url);
+    } catch (_) {}
+    return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (event, target) => {
+    const local = target.startsWith(pathToFileURL(appRoot).href);
+    if (!local) event.preventDefault();
+  });
+  mainWindow.webContents.on('will-attach-webview', (event) => event.preventDefault());
   mainWindow.webContents.on('did-finish-load', () => lap('did-finish-load'));
   mainWindow.once('ready-to-show', () => lap('ready-to-show'));
   mainWindow.webContents.on('before-input-event', (_e, input) => {
@@ -155,8 +170,16 @@ const NP_PORT = 47821;
 const npMime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const npHandler = (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
+  // Serwer słucha na 127.0.0.1, więc widzi go też przeglądarka — obca strona mogłaby
+  // odczytać stan odtwarzania przez EventSource. Żądania z obcym Origin odrzucamy.
+  const origin = req.headers.origin;
+  if (origin) {
+    let sameOrigin = false;
+    try { sameOrigin = new URL(origin).host === `127.0.0.1:${npPort}`; } catch (_) {}
+    if (!sameOrigin) { res.writeHead(403); res.end(); return; }
+  }
   if (url.pathname === '/events') {
-    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Content-Type-Options': 'nosniff' });
     res.write('retry: 1000\n\n');
     npClients.add(res);
     req.on('close', () => npClients.delete(res));
@@ -168,7 +191,7 @@ const npHandler = (req, res) => {
     const css = scanMods().filter((m) => m.kind === 'wtheme')
       .map((m) => { try { return `\n/* ${m.id} */\n${fs.readFileSync(m.path, 'utf8')}\n`; } catch (_) { return ''; } })
       .join('');
-    res.writeHead(200, { 'Content-Type': 'text/css', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, { 'Content-Type': 'text/css', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
     res.end(css);
     return;
   }
@@ -183,7 +206,7 @@ const npHandler = (req, res) => {
   if (!fp.startsWith(rootDir + path.sep) || !fs.existsSync(fp) || !fs.statSync(fp).isFile()) {
     res.writeHead(404); res.end(); return;
   }
-  res.writeHead(200, { 'Content-Type': npMime[path.extname(fp)] || 'application/octet-stream' });
+  res.writeHead(200, { 'Content-Type': npMime[path.extname(fp)] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' });
   fs.createReadStream(fp).pipe(res);
 };
 const npUrl = () => (npServer ? `http://127.0.0.1:${npPort}/` : '');
@@ -583,11 +606,12 @@ const isPrivateIp = (host) => {
   }
   return h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd');
 };
-const isAllowedModUrl = (u) => {
-  const host = u.hostname.toLowerCase();
-  if (isPrivateIp(host)) return false;
+const isAllowedHost = (rawHost) => {
+  const host = String(rawHost || '').toLowerCase();
+  if (!host || isPrivateIp(host)) return false;
   return MOD_URL_ALLOWED_HOSTS.some((d) => host === d || host.endsWith('.' + d));
 };
+const isAllowedModUrl = (u) => isAllowedHost(u.hostname);
 
 ipcMain.handle('mods:import-url', async (_e, url) => {
   let u;
@@ -599,6 +623,13 @@ ipcMain.handle('mods:import-url', async (_e, url) => {
   try {
     const res = await net.fetch(u.href, { signal: AbortSignal.timeout(60000) });
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    // fetch idzie za przekierowaniami — sprawdzamy też host, na którym wylądowaliśmy
+    try {
+      const finalUrl = new URL(res.url || u.href);
+      if (!/^https?:$/.test(finalUrl.protocol) || !isAllowedHost(finalUrl.hostname)) {
+        return { ok: false, error: 'przekierowanie na niedozwolony host' };
+      }
+    } catch (_) { return { ok: false, error: 'nieprawidłowy URL' }; }
     const total = Number(res.headers.get('content-length')) || 0;
     const reader = res.body?.getReader?.();
     if (reader) {
@@ -712,6 +743,11 @@ app.whenReady().then(async () => {
   session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
     callback({ requestHeaders: { ...details.requestHeaders, 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36' } });
   });
+  // aplikacja nie używa mikrofonu, kamery, powiadomień ani lokalizacji — odrzucamy te zgody.
+  // Zostawiamy tylko zapis do schowka (przycisk „kopiuj link”).
+  const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write']);
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => callback(ALLOWED_PERMISSIONS.has(permission)));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission));
   createWindow();
   createTray();
   lap('window-created');
