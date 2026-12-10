@@ -144,22 +144,67 @@ function enhanceSelect(sel) {
 let activeView = 'home';
 const CACHE_PREFIX = 'bluetube:cache:';
 const VIEW_TTL = { home: 10 * 60e3, playlists: 10 * 60e3, liked: 3 * 60e3, history: 3 * 60e3, search: 5 * 60e3 };
+const cacheMemory = new Map();
+const tabLoads = new Map();
+let cacheGeneration = 0;
 const cacheRead = (key) => {
+  if (cacheMemory.has(key)) return cacheMemory.get(key);
   try {
     const raw = localStorage.getItem(CACHE_PREFIX + key);
-    return raw ? JSON.parse(raw) : null;
+    if (!raw) return null;
+    const c = JSON.parse(raw);
+    cacheMemory.set(key, c);
+    return c;
   } catch (_) { return null; }
 };
 const cacheWrite = (key, v) => {
-  try { localStorage.setItem(CACHE_PREFIX + key, JSON.stringify({ t: Date.now(), v })); } catch (_) {}
+  const c = { t: Date.now(), v };
+  cacheMemory.set(key, c);
+  try { localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(c)); } catch (_) {}
 };
 const cacheFresh = (key, ttl) => {
   const c = cacheRead(key);
   return c && Date.now() - c.t < ttl ? c.v : null;
 };
 const cacheClearAll = () => {
+  cacheGeneration++;
+  cacheMemory.clear();
+  tabLoads.clear();
   try { Object.keys(localStorage).filter((k) => k.startsWith(CACHE_PREFIX)).forEach((k) => localStorage.removeItem(k)); } catch (_) {}
 };
+
+// Jeden odświeżany zestaw danych na zakładkę. Świeży cache jest zwracany
+// natychmiast; nieświeży jest najpierw malowany, a potem cicho odświeżany.
+function loadTabData(key, ttl, fetcher, painter) {
+  const fresh = cacheFresh(key, ttl);
+  if (fresh) {
+    painter?.(fresh);
+    return Promise.resolve(fresh);
+  }
+
+  const stale = cacheRead(key)?.v;
+  if (stale) painter?.(stale);
+  if (tabLoads.has(key)) return tabLoads.get(key);
+
+  const generation = cacheGeneration;
+  const load = (async () => {
+    try {
+      const value = await fetcher();
+      if (generation === cacheGeneration) {
+        cacheWrite(key, value);
+        painter?.(value);
+      }
+      return value;
+    } catch (err) {
+      if (stale) return stale;
+      throw err;
+    } finally {
+      if (tabLoads.get(key) === load) tabLoads.delete(key);
+    }
+  })();
+  tabLoads.set(key, load);
+  return load;
+}
 
 const toastEl = $('#toast');
 let toastTimer;
@@ -255,7 +300,12 @@ document.addEventListener('mouseup', (e) => {
 async function view(name) {
   navPush({ kind: 'view', name });
   setView(name);
-  content.innerHTML = `<div class="skeleton">${safe(t('loading'))}</div>`;
+  if (name !== 'search') {
+    const cached = cacheRead(name)?.v;
+    if (!cached) content.innerHTML = `<div class="skeleton">${safe(t('loading'))}</div>`;
+  } else {
+    content.innerHTML = `<div class="empty">${safe(t('searchPrompt'))}</div>`;
+  }
   try {
     if (name === 'home') return renderHome();
     if (name === 'playlists') return renderPlaylists();
@@ -408,15 +458,9 @@ function paintHome(sections) {
 
 async function renderHome() {
   const key = 'home';
-  const hit = cacheFresh(key, VIEW_TTL.home);
-  if (hit) paintHome(hit);
-  try {
-    const sections = await ytmusic.home();
-    cacheWrite(key, sections);
+  return loadTabData(key, VIEW_TTL.home, () => ytmusic.home(), (sections) => {
     if (activeView === 'home') paintHome(sections);
-  } catch (err) {
-    if (!hit) throw err;
-  }
+  });
 }
 
 function paintPlaylists(items) {
@@ -455,15 +499,9 @@ async function importPlaylistFlow() {
 
 async function renderPlaylists() {
   const key = 'playlists';
-  const hit = cacheFresh(key, VIEW_TTL.playlists);
-  if (hit) paintPlaylists(hit);
-  try {
-    const items = await ytmusic.playlists();
-    cacheWrite(key, items);
+  return loadTabData(key, VIEW_TTL.playlists, () => ytmusic.playlists(), (items) => {
     if (activeView === 'playlists') paintPlaylists(items);
-  } catch (err) {
-    if (!hit) throw err;
-  }
+  });
 }
 
 function paintLiked(liked) {
@@ -477,15 +515,9 @@ function paintLiked(liked) {
 
 async function renderLiked() {
   const key = 'liked';
-  const hit = cacheFresh(key, VIEW_TTL.liked);
-  if (hit) paintLiked(hit);
-  try {
-    const liked = await ytmusic.liked();
-    cacheWrite(key, liked);
+  return loadTabData(key, VIEW_TTL.liked, () => ytmusic.liked(), (liked) => {
     if (activeView === 'liked') paintLiked(liked);
-  } catch (err) {
-    if (!hit) throw err;
-  }
+  });
 }
 
 function paintHistory(items) {
@@ -498,15 +530,9 @@ function paintHistory(items) {
 
 async function renderHistory() {
   const key = 'history';
-  const hit = cacheFresh(key, VIEW_TTL.history);
-  if (hit) paintHistory(hit);
-  try {
-    const items = await ytmusic.history();
-    cacheWrite(key, items);
+  return loadTabData(key, VIEW_TTL.history, () => ytmusic.history(), (items) => {
     if (activeView === 'history') paintHistory(items);
-  } catch (err) {
-    if (!hit) throw err;
-  }
+  });
 }
 
 const fmtSize = (bytes) => {
@@ -995,15 +1021,9 @@ function paintSearch(query, results, filter = '') {
 
 async function renderSearch(query, filter = '') {
   const key = `search:${query.toLowerCase()}:${filter}`;
-  const hit = cacheFresh(key, VIEW_TTL.search);
-  if (hit) paintSearch(query, hit, filter);
-  try {
-    const results = await ytmusic.search(query, filter ? { filter, limit: 50 } : { limit: 40 });
-    cacheWrite(key, results);
+  return loadTabData(key, VIEW_TTL.search, () => ytmusic.search(query, filter ? { filter, limit: 50 } : { limit: 40 }), (results) => {
     if (activeView === 'search') paintSearch(query, results, filter);
-  } catch (err) {
-    if (!hit) throw err;
-  }
+  });
 }
 
 /* cache szczegółów playlist/albumów + prefetch przy najechaniu na kartę —
@@ -2758,6 +2778,23 @@ async function ensureLangPack() {
   const restored = await restoreLast();
   setAccount(await accountP);
   if (!restored) view('home');
+  // Pobierz dane najczęściej używanych zakładek podczas bezczynności.
+  // Pierwsze przejście będzie więc natychmiastowe, bez blokowania startu.
+  setTimeout(() => {
+    const warmups = [
+      ['home', VIEW_TTL.home, () => ytmusic.home()],
+      ['playlists', VIEW_TTL.playlists, () => ytmusic.playlists()],
+      ['liked', VIEW_TTL.liked, () => ytmusic.liked()],
+      ['history', VIEW_TTL.history, () => ytmusic.history()],
+    ];
+    (async () => {
+      for (let i = 0; i < warmups.length; i++) {
+        if (i) await new Promise((resolve) => setTimeout(resolve, 350));
+        const [key, ttl, fetcher] = warmups[i];
+        try { await loadTabData(key, ttl, fetcher, null); } catch (_) {}
+      }
+    })();
+  }, 1200);
   if (window.getSettings?.().widget?.enabled) {
     ytmusic.npSetEnabled?.(true).then(() => syncNowPlaying()).catch(() => {});
   }
