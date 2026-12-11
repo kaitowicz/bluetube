@@ -13,6 +13,11 @@
   let BG_THEME = fxCfg.appearance?.btheme || fxCfg.appearance?.bgTheme || 'ocean';
   let VIZ_STYLE = fxCfg.appearance?.vizStyle || 'bars';
   let VIZ_SENS = (fxCfg.appearance?.vizSensitivity ?? 100) / 100;
+  const vizDynamics = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.min(1, Math.max(0, n / 100)) : 0.5;
+  };
+  let VIZ_DYNAMICS = vizDynamics(fxCfg.appearance?.vizDynamics ?? 50);
   let bgPoll = -1;
 
   const VIZ_ON = fxCfg.appearance?.viz !== false;
@@ -155,6 +160,7 @@
     BG_STYLE = a.bgStyle || 'aurora';
     VIZ_STYLE = a.vizStyle || 'bars';
     VIZ_SENS = (a.vizSensitivity ?? 100) / 100;
+    VIZ_DYNAMICS = vizDynamics(a.vizDynamics ?? 50);
     const nextBtheme = a.btheme || a.bgTheme;
     if (nextBtheme && nextBtheme !== BG_THEME) {
       BG_THEME = nextBtheme;
@@ -379,7 +385,8 @@
       const shaped = 0.12 + 0.88 * Math.max(0, s);
       const synth = shaped * wgt * energy * beat * (0.75 + 0.25 * Math.sin(t * 0.9 + i * 0.35));
       const target = Math.min(1, (hasReal ? Math.max(realVals[i] * 1.3, synth * 0.35) : synth) * VIZ_SENS);
-      vals[i] += (target - vals[i]) * (target > vals[i] ? 0.5 : 0.14);
+      const response = target > vals[i] ? 0.1 + 0.8 * VIZ_DYNAMICS : 0.02 + 0.24 * VIZ_DYNAMICS;
+      vals[i] += (target - vals[i]) * response;
       level += vals[i];
     }
     level /= BARS;

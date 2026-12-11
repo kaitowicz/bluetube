@@ -10,6 +10,8 @@
 
   let data = null;
   let showTime = true;
+  let refreshInterval = 250;
+  let tickTimer = null;
 
   const applyOpts = (opts = {}) => {
     card.dataset.theme = opts.theme || 'glass';
@@ -21,6 +23,14 @@
     if (opts.accent) card.style.setProperty('--acc', opts.accent);
     const scale = Math.min(2, Math.max(0.6, Number(opts.scale) || 1));
     card.style.zoom = scale;
+    const nextRefreshInterval = Math.min(1000, Math.max(100, Number(opts.refreshMs) || 250));
+    if (nextRefreshInterval !== refreshInterval) {
+      refreshInterval = nextRefreshInterval;
+      if (tickTimer !== null) {
+        clearInterval(tickTimer);
+        tickTimer = setInterval(tick, refreshInterval);
+      }
+    }
   };
 
   const position = () => {
@@ -47,13 +57,13 @@
   const tick = () => {
     card.classList.toggle('paused', !!data && !data.playing);
     if (data && isFinite(data.duration) && data.duration > 0) {
-      const p = Math.min(1, position() / data.duration);
+      const currentPosition = position();
+      const p = Math.min(1, currentPosition / data.duration);
       fill.style.width = `${p * 100}%`;
-      if (showTime) timeEl.textContent = `${fmt(position())} / ${fmt(data.duration)}`;
+      if (showTime) timeEl.textContent = `${fmt(currentPosition)} / ${fmt(data.duration)}`;
     } else if (showTime) {
       timeEl.textContent = '0:00 / 0:00';
     }
-    requestAnimationFrame(tick);
   };
 
   const apply = (d) => {
@@ -83,5 +93,6 @@
   };
   es.onerror = () => { /* EventSource sam się łączy ponownie */ };
 
-  requestAnimationFrame(tick);
+  tick();
+  tickTimer = setInterval(tick, refreshInterval);
 })();

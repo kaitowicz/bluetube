@@ -267,12 +267,6 @@ body::after{
 .search-box input{flex:1;font-size:14px}
 .search-box input::placeholder{color:var(--faint)}
 .top-actions{margin-left:auto;display:flex;align-items:center;gap:10px}
-.online-dot{
-  width:9px;height:9px;border-radius:50%;background:var(--success);
-  box-shadow:0 0 10px var(--success);
-  animation:dotPulse 2.4s ease-in-out infinite;
-}
-@keyframes dotPulse{50%{opacity:.45;box-shadow:0 0 4px var(--success)}}
 .content{flex:1;overflow-y:auto;overflow-x:hidden;padding:28px 30px 40px;min-height:0;scroll-behavior:smooth}
 
 /* Entrance animation */
