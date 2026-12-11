@@ -82,14 +82,24 @@
       gap: 54px;
     }
     .release {
-      display: inline-flex; align-items: center; gap: 8px;
-      color: var(--yellow); font-size: 13px; font-weight: 700;
-      border: 1px solid rgba(246, 200, 95, .25);
-      border-radius: 999px; padding: 6px 10px;
+      display: inline-grid;
+      grid-template-columns: auto auto;
+      align-items: center;
+      column-gap: 9px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      border-left: 3px solid var(--yellow);
+      padding: 5px 10px 5px 9px;
+      background: rgba(246, 200, 95, .055);
     }
-    .release::before {
-      content: ""; width: 7px; height: 7px;
-      border-radius: 50%; background: var(--yellow);
+    .release strong {
+      color: var(--yellow);
+      font-size: 13px;
+      letter-spacing: 0;
+      text-transform: none;
     }
     h1, h2, h3, p { margin-top: 0; }
     .hero h1 {
@@ -316,7 +326,7 @@
   <main id="main">
     <div class="container hero">
       <div class="hero-copy">
-        <span class="release">Wersja 3.2.2 · aktualna</span>
+        <span class="release">Aktualna wersja <strong>3.2.2</strong></span>
         <h1>Twoja muzyka.<br><span>Twoje niebo.</span></h1>
         <p>Nieoficjalny, ciemny klient desktopowy YouTube Music. Zbudowany na Electronie, z własnym layoutem i otwartym kodem.</p>
         <div class="actions">
