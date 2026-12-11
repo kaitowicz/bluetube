@@ -596,6 +596,8 @@ async function renderDownloads() {
 
 async function renderSettings() {
   const s = window.getSettings();
+  const widgetRefreshMs = Math.min(1000, Math.max(100, Number(s.widget.refreshMs) || 250));
+  const vizDynamics = Math.min(100, Math.max(0, Number(s.appearance.vizDynamics) || 0));
   let dcfg = { enabled: s.discord.enabled, clientId: '', connected: false };
   try {
     const c = await ytmusic.discordGetConfig?.();
@@ -681,6 +683,9 @@ async function renderSettings() {
         <div id="setVizSensWrap" style="display:${s.appearance.viz ? 'block' : 'none'}">
           <div class="set-row"><label for="setVizSens">${safe(t('setVizSensitivity'))}</label><span id="setVizSensVal" class="set-val">${s.appearance.vizSensitivity ?? 100}%</span></div>
           <input id="setVizSens" class="set-range" type="range" min="50" max="200" step="5" value="${s.appearance.vizSensitivity ?? 100}" />
+          <div class="set-row"><label for="setVizDynamics">${safe(t('setVizDynamics'))}</label><span id="setVizDynamicsVal" class="set-val">${vizDynamics}%</span></div>
+          <input id="setVizDynamics" class="set-range" type="range" min="0" max="100" step="5" value="${vizDynamics}" />
+          <p class="set-desc">${safe(t('setVizDynamicsHint'))}</p>
         </div>
         <label class="set-check" id="setCracksRow" style="display:${s.appearance.viz ? 'flex' : 'none'}"><input type="checkbox" id="setCracks" ${s.appearance.cracks ? 'checked' : ''} /> ${safe(t('setCracks'))}</label>
         <div class="set-row"><label for="setQueueTheme">${safe(t('setQueueTheme'))}</label>
@@ -716,6 +721,9 @@ async function renderSettings() {
         <h3>${safe(t('setWidget'))}</h3>
         <p class="set-desc">${safe(t('setWidgetSub'))}</p>
         <label class="set-check"><input type="checkbox" id="setWidgetOn" ${s.widget.enabled ? 'checked' : ''} /> ${safe(t('setWidgetOn'))}</label>
+        <div class="set-row"><label for="setWidgetRefresh">${safe(t('setWidgetRefresh'))}</label><span id="setWidgetRefreshVal" class="set-val">${widgetRefreshMs} ms</span></div>
+        <input id="setWidgetRefresh" class="set-range" type="range" min="100" max="1000" step="50" value="${widgetRefreshMs}" />
+        <p class="set-desc">${safe(t('setWidgetRefreshHint'))}</p>
         <div class="set-row" id="setWidgetUrlRow" style="display:none;margin-top:8px">
           <input id="setWidgetUrl" class="set-input" type="text" readonly value="" />
           <button id="setWidgetCopy" class="btn btn-ghost btn-sm">${safe(t('setWidgetCopy'))}</button>
@@ -787,6 +795,11 @@ async function renderSettings() {
     const v = Number(e.target.value);
     $('#setVizSensVal').textContent = `${v}%`;
     window.saveSettings({ appearance: { vizSensitivity: v } });
+  };
+  $('#setVizDynamics').oninput = (e) => {
+    const v = Number(e.target.value);
+    $('#setVizDynamicsVal').textContent = `${v}%`;
+    window.saveSettings({ appearance: { vizDynamics: v } });
   };
   reloadOnChange('#setViz', 'viz');
   reloadOnChange('#setCracks', 'cracks');
@@ -962,6 +975,12 @@ async function renderSettings() {
     try { await ytmusic.npSetEnabled?.(on); } catch (_) {}
     await refreshWidgetUrl();
     if (on) syncNowPlaying();
+  };
+  $('#setWidgetRefresh').oninput = (e) => {
+    const refreshMs = Number(e.target.value);
+    $('#setWidgetRefreshVal').textContent = `${refreshMs} ms`;
+    window.saveSettings({ widget: { refreshMs } });
+    syncNowPlaying();
   };
   $('#setWidgetEdit').onclick = openWidgetEditor;
 
@@ -1381,6 +1400,7 @@ function syncNowPlaying() {
     accent: w.accent || '#38bdf8',
     scale: w.scale ?? 1,
     theme: w.theme || 'minimal',
+    refreshMs: w.refreshMs ?? 250,
   };
   if (!cur) { ytmusic.npUpdate({ clear: true, opts }); return; }
   ytmusic.npUpdate({
