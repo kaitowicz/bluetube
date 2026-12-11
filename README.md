@@ -35,6 +35,12 @@ Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie.
 - Pamięć ostatniego utworu, cache zakładek i szybkie wznawianie po restarcie
 - Discord Rich Presence — pokazuje aktualnie odtwarzany utwór
 
+## System modów
+
+<img src="docs/modhub-banner.gif" alt="bluetube Modhub — mods, themes and language packs" width="100%">
+
+Browse and download mods, themes and language packs straight from the app.
+
 ## Zrzuty ekranu
 
 Zrzuty z wersji **3.0.x** (Windows).
@@ -90,7 +96,7 @@ Po zbudowaniu `dist/win-unpacked` warto nadać EXE metadane (wersja, ikona):
 
 ```bash
 node patch-exe.js "dist/win-unpacked/bluetube music.exe"
-npx electron-builder --prepackaged "dist/win-unpacked" --win nsis portable
+npx electron-builder --prepackaged "dist/win-unpacked" --win nsis
 ```
 
 ## Discord Rich Presence
