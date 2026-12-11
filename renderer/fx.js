@@ -15,7 +15,7 @@
   let VIZ_SENS = (fxCfg.appearance?.vizSensitivity ?? 100) / 100;
   const vizDynamics = (value) => {
     const n = Number(value);
-    return Number.isFinite(n) ? Math.min(1, Math.max(0, n / 100)) : 0.5;
+    return Number.isFinite(n) ? Math.min(10, Math.max(0, n / 100)) : 0.5;
   };
   let VIZ_DYNAMICS = vizDynamics(fxCfg.appearance?.vizDynamics ?? 50);
   let bgPoll = -1;
@@ -384,8 +384,9 @@
         + Math.sin(t * 9.1 + p * 0.53) * 0.18;
       const shaped = 0.12 + 0.88 * Math.max(0, s);
       const synth = shaped * wgt * energy * beat * (0.75 + 0.25 * Math.sin(t * 0.9 + i * 0.35));
-      const target = Math.min(1, (hasReal ? Math.max(realVals[i] * 1.3, synth * 0.35) : synth) * VIZ_SENS);
-      const response = target > vals[i] ? 0.1 + 0.8 * VIZ_DYNAMICS : 0.02 + 0.24 * VIZ_DYNAMICS;
+      const target = Math.min(1, (hasReal ? Math.max(realVals[i] * 1.3, synth * 0.35) : synth) * VIZ_SENS * Math.max(1, VIZ_DYNAMICS));
+      const responseDynamics = Math.min(1, VIZ_DYNAMICS);
+      const response = target > vals[i] ? 0.1 + 0.8 * responseDynamics : 0.02 + 0.24 * responseDynamics;
       vals[i] += (target - vals[i]) * response;
       level += vals[i];
     }

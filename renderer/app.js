@@ -597,7 +597,7 @@ async function renderDownloads() {
 async function renderSettings() {
   const s = window.getSettings();
   const widgetRefreshMs = Math.min(1000, Math.max(100, Number(s.widget.refreshMs) || 250));
-  const vizDynamics = Math.min(100, Math.max(0, Number(s.appearance.vizDynamics) || 0));
+  const vizDynamics = Math.min(1000, Math.max(0, Number(s.appearance.vizDynamics) || 0));
   let dcfg = { enabled: s.discord.enabled, clientId: '', connected: false };
   try {
     const c = await ytmusic.discordGetConfig?.();
@@ -684,7 +684,7 @@ async function renderSettings() {
           <div class="set-row"><label for="setVizSens">${safe(t('setVizSensitivity'))}</label><span id="setVizSensVal" class="set-val">${s.appearance.vizSensitivity ?? 100}%</span></div>
           <input id="setVizSens" class="set-range" type="range" min="50" max="200" step="5" value="${s.appearance.vizSensitivity ?? 100}" />
           <div class="set-row"><label for="setVizDynamics">${safe(t('setVizDynamics'))}</label><span id="setVizDynamicsVal" class="set-val">${vizDynamics}%</span></div>
-          <input id="setVizDynamics" class="set-range" type="range" min="0" max="100" step="5" value="${vizDynamics}" />
+          <input id="setVizDynamics" class="set-range" type="range" min="0" max="1000" step="10" value="${vizDynamics}" />
           <p class="set-desc">${safe(t('setVizDynamicsHint'))}</p>
         </div>
         <label class="set-check" id="setCracksRow" style="display:${s.appearance.viz ? 'flex' : 'none'}"><input type="checkbox" id="setCracks" ${s.appearance.cracks ? 'checked' : ''} /> ${safe(t('setCracks'))}</label>
@@ -1832,26 +1832,49 @@ function updateLikeBtn() {
   $('#likeBtn').classList.toggle('active', !!state.current?.liked);
   $('#dislikeBtn').classList.toggle('active', !!state.current?.disliked);
 }
-const rateCurrent = async (rating) => {
-  const v = state.current?.videoId;
+const rateTrack = async (item, rating) => {
+  const v = item?.videoId;
   if (!v) { toast(t('pickTrack')); return; }
   if (!state.loggedIn) { toast(t('loginToLike')); return; }
   try {
     await ytmusic.rateSong(v, rating);
     try { localStorage.removeItem(CACHE_PREFIX + 'liked'); } catch (_) {}
-    state.current.liked = rating === 'LIKE';
-    state.current.disliked = rating === 'DISLIKE';
-    updateLikeBtn();
+    const liked = rating === 'LIKE';
+    const disliked = rating === 'DISLIKE';
+    item.liked = liked;
+    item.disliked = disliked;
+    state.queue.forEach((track) => {
+      if (track.videoId === v) {
+        track.liked = liked;
+        track.disliked = disliked;
+      }
+    });
+    content.querySelectorAll('[data-item]').forEach((el) => {
+      try {
+        const track = JSON.parse(decodeURIComponent(el.dataset.item));
+        if (track.videoId === v) {
+          track.liked = liked;
+          track.disliked = disliked;
+          el.dataset.item = encodeURIComponent(JSON.stringify(track));
+        }
+      } catch (_) {}
+    });
+    if (state.current?.videoId === v) {
+      state.current.liked = liked;
+      state.current.disliked = disliked;
+      updateLikeBtn();
+    }
     toast(rating === 'LIKE' ? t('addedToLiked') : rating === 'DISLIKE' ? t('dislikedTrack') : t('ratingCleared'));
   } catch (err) {
     toast(err.message || t('error'));
   }
 };
+const rateCurrent = (rating) => rateTrack(state.current, rating);
 $('#likeBtn').onclick = () => rateCurrent(state.current?.liked ? 'INDIFFERENT' : 'LIKE');
 $('#dislikeBtn').onclick = () => rateCurrent(state.current?.disliked ? 'INDIFFERENT' : 'DISLIKE');
 $('#trackMenuBtn').onclick = (e) => {
   if (!state.current?.videoId) { toast(t('pickTrack')); return; }
-  openTrackMenu(state.current, undefined, undefined, e.currentTarget);
+  openTrackMenu(state.current, undefined, undefined, e.currentTarget, null, false);
 };
 
 /* ---------- Track context menu: share / playlist / download ---------- */
@@ -1862,7 +1885,7 @@ function closeCtxMenu() {
   ctxMenu = null;
 }
 
-function openTrackMenu(item, x, y, anchor, plCtx = null) {
+function openTrackMenu(item, x, y, anchor, plCtx = null, includeRatings = true) {
   if (!item?.videoId) return;
   closeCtxMenu();
   ctxMenu = document.createElement('div');
@@ -1876,6 +1899,12 @@ function openTrackMenu(item, x, y, anchor, plCtx = null) {
     return b;
   };
 
+  if (includeRatings) {
+    ctxMenu.append(
+      mk('↑', 'like', () => rateTrack(item, item.liked ? 'INDIFFERENT' : 'LIKE')),
+      mk('↓', 'dislike', () => rateTrack(item, item.disliked ? 'INDIFFERENT' : 'DISLIKE')),
+    );
+  }
   ctxMenu.append(
     mk('↗', 'share', () => shareTrack(item)),
     mk('◉', 'playRadio', () => playRadio(item)),
