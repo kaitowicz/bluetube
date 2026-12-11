@@ -7,6 +7,18 @@ const audioB = document.createElement('audio');
 audioB.preload = 'auto';
 window.__audioEls = [audioA, audioB];
 let audio = audioA;
+const TRACK_DURATION_KEY = 'bluetube:track-durations';
+const trackDurations = new Map();
+try {
+  const storedDurations = JSON.parse(localStorage.getItem(TRACK_DURATION_KEY) || '[]');
+  if (Array.isArray(storedDurations)) storedDurations.forEach(([id, seconds]) => {
+    if (typeof id === 'string' && Number.isFinite(seconds) && seconds > 0) trackDurations.set(id, seconds);
+  });
+} catch (_) {}
+const durationRequests = new Set();
+const durationQueue = [];
+let activeDurationRequests = 0;
+const durationObservers = new WeakMap();
 const hasMediaSession = 'mediaSession' in navigator;
 let lastPosSync = 0;
 const XF_MS = 1600;
@@ -38,7 +50,8 @@ const artistLink = (item) => {
     : safe(name);
 };
 const durOf = (item) => {
-  const raw = item?.length || item?.duration || item?.duration_seconds || item?.durationSeconds || '';
+  const cached = item?.videoId && trackDurations.get(item.videoId);
+  const raw = cached || item?.length || item?.duration || item?.duration_seconds || item?.durationSeconds || '';
   const value = typeof raw === 'object' ? raw?.seconds ?? raw?.totalSeconds : raw;
   if (typeof value === 'number' || (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()))) {
     const seconds = Math.floor(Number(value));
@@ -60,6 +73,72 @@ const durOf = (item) => {
     : `${numbers[0]}:${String(numbers[1]).padStart(2, '0')}`;
 };
 const itemData = (item) => encodeURIComponent(JSON.stringify(item));
+
+function updateTrackDuration(videoId, seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return;
+  trackDurations.delete(videoId);
+  trackDurations.set(videoId, seconds);
+  while (trackDurations.size > 500) trackDurations.delete(trackDurations.keys().next().value);
+  try { localStorage.setItem(TRACK_DURATION_KEY, JSON.stringify([...trackDurations])); } catch (_) {}
+  const formatted = durOf({ videoId });
+  document.querySelectorAll('[data-duration-id]').forEach((el) => {
+    if (el.dataset.durationId !== videoId) return;
+    const label = el.querySelector('.row-dur, .q-duration');
+    if (label) label.textContent = formatted;
+  });
+}
+
+function pumpDurationQueue() {
+  while (activeDurationRequests < 3 && durationQueue.length) {
+    const videoId = durationQueue.shift();
+    activeDurationRequests++;
+    Promise.resolve().then(() => {
+      if (typeof window.ytmusic?.trackDuration !== 'function') throw new Error('Brak obsługi pobierania czasu utworu.');
+      return window.ytmusic.trackDuration(videoId);
+    })
+      .then((seconds) => updateTrackDuration(videoId, Number(seconds)))
+      .catch((err) => console.warn(`Nie udało się pobrać czasu utworu ${videoId}:`, err))
+      .finally(() => {
+        activeDurationRequests--;
+        durationRequests.delete(videoId);
+        pumpDurationQueue();
+      });
+  }
+}
+
+function observeTrackDurations(root) {
+  if (!root) return;
+  const observerRoot = root === content || content.contains(root) ? content : root;
+  durationObservers.get(observerRoot)?.disconnect();
+  const targets = observerRoot.querySelectorAll('[data-duration-id]');
+  if (!targets.length) return;
+  if (!('IntersectionObserver' in window)) {
+    targets.forEach((el) => requestTrackDuration(el.dataset.durationId));
+    return;
+  }
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      observer.unobserve(entry.target);
+      requestTrackDuration(entry.target.dataset.durationId);
+    });
+  }, { root: observerRoot, rootMargin: '120px' });
+  durationObservers.set(observerRoot, observer);
+  targets.forEach((el) => {
+    if (!trackDurations.has(el.dataset.durationId)) observer.observe(el);
+    else {
+      const label = el.querySelector('.row-dur, .q-duration');
+      if (label) label.textContent = durOf({ videoId: el.dataset.durationId });
+    }
+  });
+}
+
+function requestTrackDuration(videoId) {
+  if (!videoId || trackDurations.has(videoId) || durationRequests.has(videoId)) return;
+  durationRequests.add(videoId);
+  durationQueue.push(videoId);
+  pumpDurationQueue();
+}
 
 /* custom dropdown — opakowuje <select>: ukrywa go i rysuje przycisk + menu.
    Menu to portal do <body> z position:fixed — zawsze na wierzchu, bez
@@ -261,7 +340,7 @@ const cardHtml = (item) => `
   </article>`;
 
 const rowHtml = (item, opts = {}) => `
-  <article class="row ${opts.playing ? 'playing' : ''}" data-item="${itemData(item)}">
+  <article class="row ${opts.playing ? 'playing' : ''}" data-item="${itemData(item)}" ${item.videoId ? `data-duration-id="${safe(item.videoId)}"` : ''}>
     <span class="thumb"><img src="${safe(thumb(item))}" alt="" loading="lazy" /></span>
     <div class="row-main">
       <div class="row-title">${safe(item.title)}</div>
@@ -358,6 +437,7 @@ function bindItems() {
       openTrackMenu(item, e.clientX, e.clientY);
     };
   });
+  observeTrackDurations(content);
 }
 
 function bindQueueRows(tracks, root = content, plCtx = null) {
@@ -381,6 +461,7 @@ function bindQueueRows(tracks, root = content, plCtx = null) {
       openTrackMenu(item, e.clientX, e.clientY, undefined, plCtx);
     };
   });
+  observeTrackDurations(root);
 }
 
 /* Tytuły sekcji z YouTube Music przychodzą po angielsku — mapujemy znane na klucze i18n */
@@ -1731,7 +1812,7 @@ function renderQueue() {
   }
   const selUi = qSelActive();
   queueList.innerHTML = state.queue.map((item, i) => `
-    <div class="queue-item ${i === state.index ? 'current' : ''} ${selUi ? 'sel-mode' : ''} ${qSel.has(item) ? 'selected' : ''}" data-i="${i}">
+    <div class="queue-item ${i === state.index ? 'current' : ''} ${selUi ? 'sel-mode' : ''} ${qSel.has(item) ? 'selected' : ''}" data-i="${i}" ${item.videoId ? `data-duration-id="${safe(item.videoId)}"` : ''}>
       ${selUi ? '<span class="q-check">✓</span>' : ''}
       <span class="thumb"><img src="${safe(thumb(item))}" alt="" /></span>
       <div class="q-main">
@@ -1812,6 +1893,7 @@ function renderQueue() {
       markPlayingRows();
     };
   });
+  observeTrackDurations(queueList);
 }
 
 $('#queueToggle').onclick = () => { queuePanel.classList.toggle('hidden'); fitSkinPanels(); };
