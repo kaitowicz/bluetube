@@ -814,6 +814,30 @@ ipcMain.handle('yt:search', (_e, query, options = {}) => safeCall(async () => (a
   limit: Math.min(50, Math.max(1, Number(options.limit) || 30)),
   ...(SEARCH_FILTERS.has(options.filter) ? { filter: options.filter } : {}),
 }).then(flatten).then((items) => items.map(simplify))));
+const trackDurationCache = new Map();
+const trackDurationRequests = new Map();
+ipcMain.handle('yt:duration', async (_e, videoId) => {
+  const id = String(videoId || '');
+  if (!/^[\w-]{11}$/.test(id)) throw new Error('Nieprawidłowy identyfikator utworu.');
+  if (trackDurationCache.has(id)) return trackDurationCache.get(id);
+  if (trackDurationRequests.has(id)) return trackDurationRequests.get(id);
+  const request = safeCall(async () => {
+    const song = await (await client()).getSong(id);
+    const duration = Number(song?.videoDetails?.lengthSeconds);
+    return Number.isFinite(duration) && duration > 0 ? duration : null;
+  });
+  trackDurationRequests.set(id, request);
+  try {
+    const duration = await request;
+    if (duration !== null) {
+      trackDurationCache.set(id, duration);
+      if (trackDurationCache.size > 500) trackDurationCache.delete(trackDurationCache.keys().next().value);
+    }
+    return duration;
+  } finally {
+    trackDurationRequests.delete(id);
+  }
+});
 ipcMain.handle('yt:playlists', () => safeCall(async () => (await client()).getLibraryPlaylists({ limit: 30 }).then((items) => items.map(simplify))));
 ipcMain.handle('yt:playlist', (_e, id) => safeCall(async () => (await client()).getPlaylist(id, { limit: 200 }).then((p) => ({ ...simplify(p), tracks: (p.tracks || []).map(simplify) }))));
 ipcMain.handle('yt:album', (_e, id) => safeCall(async () => {
