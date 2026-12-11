@@ -384,9 +384,12 @@
         + Math.sin(t * 9.1 + p * 0.53) * 0.18;
       const shaped = 0.12 + 0.88 * Math.max(0, s);
       const synth = shaped * wgt * energy * beat * (0.75 + 0.25 * Math.sin(t * 0.9 + i * 0.35));
-      const target = Math.min(1, (hasReal ? Math.max(realVals[i] * 1.3, synth * 0.35) : synth) * VIZ_SENS * Math.max(1, VIZ_DYNAMICS));
       const responseDynamics = Math.min(1, VIZ_DYNAMICS);
-      const response = target > vals[i] ? 0.1 + 0.8 * responseDynamics : 0.02 + 0.24 * responseDynamics;
+      const fastDynamics = Math.max(0, (VIZ_DYNAMICS - 1) / 9);
+      const target = Math.min(1, (hasReal ? Math.max(realVals[i] * 1.3, synth * 0.35) : synth) * VIZ_SENS);
+      const riseResponse = VIZ_DYNAMICS > 1 ? 0.9 + 0.09 * fastDynamics : 0.1 + 0.8 * responseDynamics;
+      const fallResponse = VIZ_DYNAMICS > 1 ? 0.26 + 0.69 * fastDynamics : 0.02 + 0.24 * responseDynamics;
+      const response = target > vals[i] ? riseResponse : fallResponse;
       vals[i] += (target - vals[i]) * response;
       level += vals[i];
     }
