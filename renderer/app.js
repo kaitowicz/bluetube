@@ -37,7 +37,28 @@ const artistLink = (item) => {
     ? `<span class="artist-link" data-artist="${safe(id)}">${safe(name)}<svg class="artist-go" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M14 3v10l3.2-1.69l.22-.03c.29 0 .55.12.74.32l.74.77l-4.9 4.2c-.26.27-.61.43-1 .43H6.5c-.77 0-1.5-.7-1.5-1.5v-4.36c0-.61.35-1.14.85-1.34l4.94-2.2L12 7.47V3a1 1 0 0 1 1-1a1 1 0 0 1 1 1M5 19h8v3H5z"/></svg></span>`
     : safe(name);
 };
-const durOf = (item) => item.length || item.duration || '';
+const durOf = (item) => {
+  const raw = item?.length || item?.duration || item?.duration_seconds || item?.durationSeconds || '';
+  const value = typeof raw === 'object' ? raw?.seconds ?? raw?.totalSeconds : raw;
+  if (typeof value === 'number' || (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()))) {
+    const seconds = Math.floor(Number(value));
+    if (!Number.isFinite(seconds) || seconds < 0) return '';
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remainder = seconds % 60;
+    return hours
+      ? `${hours}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`
+      : `${minutes}:${String(remainder).padStart(2, '0')}`;
+  }
+  if (typeof value !== 'string') return '';
+  const parts = value.trim().split(':');
+  if ((parts.length !== 2 && parts.length !== 3) || parts.some((part) => !/^\d+$/.test(part))) return value;
+  const numbers = parts.map(Number);
+  if (numbers.at(-1) >= 60 || (numbers.length === 3 && numbers[1] >= 60)) return value;
+  return numbers.length === 3
+    ? `${numbers[0]}:${String(numbers[1]).padStart(2, '0')}:${String(numbers[2]).padStart(2, '0')}`
+    : `${numbers[0]}:${String(numbers[1]).padStart(2, '0')}`;
+};
 const itemData = (item) => encodeURIComponent(JSON.stringify(item));
 
 /* custom dropdown — opakowuje <select>: ukrywa go i rysuje przycisk + menu.
@@ -1717,6 +1738,7 @@ function renderQueue() {
         <div class="q-title">${safe(item.title)}</div>
         <div class="q-artist">${safe(artistOf(item))}</div>
       </div>
+      <span class="q-duration">${safe(durOf(item))}</span>
       <button class="q-remove" data-i="${i}" title="${safe(t('remove'))}">✕</button>
     </div>
   `).join('');
