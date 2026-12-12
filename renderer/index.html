@@ -122,8 +122,34 @@
     <div class="player-right">
       <button id="miniBtn" class="icon-btn" data-i18n-title="miniPlayer" title="Mini player"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><rect x="11" y="11" width="8" height="7" rx="1.5" fill="currentColor" stroke="none" opacity=".9"/><path d="M13.2 12.6v3.8l3.2-1.9z" fill="#fff" stroke="none"/></svg></button>
       <button id="lyricsBtn" class="icon-btn" data-i18n-title="songLyrics" title="Tekst piosenki">¶</button>
+      <button id="eqBtn" class="icon-btn" data-i18n-title="equalizer" title="Equalizer" aria-expanded="false" aria-controls="equalizerPanel"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M4 12h4M12 12h8"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/><circle cx="10" cy="12" r="2"/></svg></button>
       <button id="muteBtn" class="icon-btn" data-i18n-title="mute" title="Wycisz"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path class="vol-waves" d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path class="vol-waves" d="M19.07 4.93a10 10 0 0 1 0 14.14"/><line class="vol-x" x1="23" y1="9" x2="17" y2="15" style="display:none"/><line class="vol-x" x1="17" y1="9" x2="23" y2="15" style="display:none"/></svg></button>
       <input id="volume" type="range" min="0" max="100" value="80" />
+    </div>
+
+    <div id="equalizerPanel" class="equalizer-panel" aria-hidden="true">
+      <div class="equalizer-head">
+        <div>
+          <strong data-i18n="equalizer">Equalizer</strong>
+          <span id="equalizerStatus"></span>
+        </div>
+        <label class="equalizer-enable" title="Equalizer">
+          <input id="eqEnabled" type="checkbox" />
+          <span></span>
+        </label>
+      </div>
+      <div class="equalizer-toolbar">
+        <select id="eqPreset" class="set-input" aria-label="Preset equalizera">
+          <option value="flat" data-i18n="eqFlat">Płaski</option>
+          <option value="bass" data-i18n="eqBass">Bass</option>
+          <option value="rock" data-i18n="eqRock">Rock</option>
+          <option value="vocal" data-i18n="eqVocal">Wokal</option>
+          <option value="electronic" data-i18n="eqElectronic">Elektroniczny</option>
+          <option value="jazz" data-i18n="eqJazz">Jazz</option>
+        </select>
+        <button id="eqReset" class="btn btn-ghost btn-sm" data-i18n="reset">Resetuj</button>
+      </div>
+      <div id="eqBands" class="equalizer-bands"></div>
     </div>
 
     <div id="xfadeBar" class="xfade-bar hidden">
