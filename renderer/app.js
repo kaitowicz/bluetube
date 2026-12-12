@@ -1373,6 +1373,7 @@ function showSwitchUI(prev, cur) {
 async function loadCurrent() {
   const item = state.queue[state.index];
   if (!item) return;
+  eqEnsureReady();
   lastSwitchAt = performance.now();
   pendingLoads++;
   const seq = ++loadSeq;
@@ -1652,6 +1653,155 @@ $('#muteBtn').onclick = () => {
   syncVolumeUI();
 };
 audioA.volume = volLevel;
+
+/* Equalizer */
+const EQ_FREQUENCIES = [60, 170, 310, 600, 1000, 3000, 6000, 14000];
+const EQ_PRESETS = {
+  flat: [0, 0, 0, 0, 0, 0, 0, 0],
+  bass: [7, 6, 4, 2, 0, 0, 0, 0],
+  rock: [5, 3, -2, -3, 1, 4, 5, 4],
+  vocal: [-2, -1, 0, 3, 5, 4, 2, 0],
+  electronic: [5, 4, 1, -1, 2, 4, 6, 5],
+  jazz: [4, 2, 1, 2, -1, 1, 3, 4],
+};
+let eqContext = null;
+let eqEnabled = window.getSettings?.().playback?.eqEnabled === true;
+const storedEqGains = window.getSettings?.().playback?.eqGains || EQ_PRESETS.flat;
+let eqGains = EQ_FREQUENCIES.map((_, index) => {
+  const gain = Number(storedEqGains[index]);
+  return Number.isFinite(gain) ? Math.max(-12, Math.min(12, gain)) : 0;
+});
+const eqGraphs = new WeakMap();
+const eqFilterChains = [];
+
+function eqFrequencyLabel(freq) {
+  return freq >= 1000 ? `${freq / 1000}k` : `${freq}`;
+}
+
+function eqApplyGains() {
+  eqFilterChains.forEach((filters) => {
+    filters.forEach((filter, index) => {
+      if (!filter) return;
+      const gain = eqEnabled ? (eqGains[index] || 0) : 0;
+      if (eqContext) filter.gain.setTargetAtTime(gain, eqContext.currentTime, 0.015);
+    });
+  });
+}
+
+function eqBuildGraph(el) {
+  if (eqGraphs.has(el)) return eqGraphs.get(el);
+  if (!eqContext) {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return null;
+    eqContext = new AudioContextClass();
+  }
+  const source = eqContext.createMediaElementSource(el);
+  const filters = EQ_FREQUENCIES.map((frequency, index) => {
+    const filter = eqContext.createBiquadFilter();
+    filter.type = index === 0 || index === EQ_FREQUENCIES.length - 1 ? 'lowshelf' : 'peaking';
+    if (index === EQ_FREQUENCIES.length - 1) filter.type = 'highshelf';
+    filter.frequency.value = frequency;
+    filter.Q.value = 1.1;
+    filter.gain.value = eqEnabled ? (eqGains[index] || 0) : 0;
+    return filter;
+  });
+  source.connect(filters[0]);
+  for (let i = 0; i < filters.length - 1; i++) filters[i].connect(filters[i + 1]);
+  filters[filters.length - 1].connect(eqContext.destination);
+  const graph = { source, filters };
+  eqGraphs.set(el, graph);
+  eqFilterChains.push(filters);
+  return graph;
+}
+
+async function eqEnsureReady() {
+  eqBuildGraph(audioA);
+  eqBuildGraph(audioB);
+  if (eqContext?.state === 'suspended') {
+    try { await eqContext.resume(); } catch (_) {}
+  }
+  eqApplyGains();
+}
+
+function eqRenderBands() {
+  const container = $('#eqBands');
+  container.innerHTML = EQ_FREQUENCIES.map((frequency, index) => `
+    <div class="eq-band">
+      <output id="eqVal${index}" for="eqRange${index}">${eqGains[index] > 0 ? '+' : ''}${eqGains[index]} dB</output>
+      <input id="eqRange${index}" type="range" min="-12" max="12" step="1" value="${eqGains[index] || 0}" aria-label="${eqFrequencyLabel(frequency)} Hz" />
+      <label for="eqRange${index}">${eqFrequencyLabel(frequency)}</label>
+    </div>
+  `).join('');
+  EQ_FREQUENCIES.forEach((_, index) => {
+    const range = $(`#eqRange${index}`);
+    range.oninput = () => {
+      const gain = Number(range.value);
+      eqGains[index] = gain;
+      $(`#eqVal${index}`).textContent = `${gain > 0 ? '+' : ''}${gain} dB`;
+      range.style.background = `linear-gradient(90deg,var(--blue) ${((gain + 12) / 24) * 100}%,rgba(var(--accent-hi-rgb),.16) ${((gain + 12) / 24) * 100}%)`;
+      eqApplyGains();
+      $('#eqPreset').value = '';
+      eqSave();
+    };
+    const gain = eqGains[index] || 0;
+    range.style.background = `linear-gradient(90deg,var(--blue) ${((gain + 12) / 24) * 100}%,rgba(var(--accent-hi-rgb),.16) ${((gain + 12) / 24) * 100}%)`;
+  });
+  eqSyncEnabled();
+}
+
+function eqSave() {
+  window.saveSettings({ playback: { eqEnabled, eqGains } });
+}
+
+function eqSyncEnabled() {
+  $('#eqEnabled').checked = eqEnabled;
+  $('#eqBtn').classList.toggle('active', eqEnabled);
+  $('#equalizerStatus').textContent = t(eqEnabled ? 'eqOn' : 'eqOff');
+  eqApplyGains();
+}
+
+function eqSetPreset(name) {
+  const preset = EQ_PRESETS[name];
+  if (!preset) return;
+  eqGains = preset.slice();
+  eqEnabled = true;
+  eqRenderBands();
+  eqSave();
+  eqApplyGains();
+  eqEnsureReady();
+}
+
+eqRenderBands();
+$('#eqEnabled').onchange = (e) => {
+  eqEnabled = e.target.checked;
+  eqSyncEnabled();
+  eqSave();
+  eqEnsureReady();
+};
+$('#eqPreset').onchange = (e) => eqSetPreset(e.target.value);
+$('#eqReset').onclick = () => {
+  eqGains = EQ_PRESETS.flat.slice();
+  eqEnabled = false;
+  $('#eqPreset').value = 'flat';
+  eqRenderBands();
+  eqSave();
+};
+
+function eqSetOpen(open) {
+  $('#equalizerPanel').classList.toggle('open', open);
+  $('#equalizerPanel').setAttribute('aria-hidden', open ? 'false' : 'true');
+  $('#eqBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
+  $('#eqBtn').classList.toggle('active', open || eqEnabled);
+  if (open) eqEnsureReady();
+}
+$('#eqBtn').onclick = () => eqSetOpen(!$('#equalizerPanel').classList.contains('open'));
+document.addEventListener('pointerdown', (event) => {
+  if (!$('#equalizerPanel').classList.contains('open')) return;
+  if (!event.target.closest('#equalizerPanel') && !event.target.closest('#eqBtn')) eqSetOpen(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') eqSetOpen(false);
+});
 
 /* ---------- Mini player ---------- */
 function miniOpts() {

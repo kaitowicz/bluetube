@@ -657,6 +657,42 @@ body::after{
   background:var(--accent-hi);box-shadow:0 0 10px rgba(var(--accent-rgb),.8);
 }
 #muteBtn{font-size:15px}
+#eqBtn.active{color:var(--accent-hi);background:rgba(var(--accent-rgb),.16);box-shadow:0 0 18px rgba(var(--accent-rgb),.22)}
+.equalizer-panel{
+  position:absolute;right:18px;bottom:calc(100% - 2px);z-index:40;width:min(520px,calc(100vw - 36px));
+  padding:16px;border-radius:18px 18px 8px 8px;
+  border:1px solid rgba(var(--accent-rgb),.28);
+  background:linear-gradient(180deg,rgba(var(--panel-2-rgb),.98),rgba(var(--inset-rgb),.99));
+  box-shadow:0 -18px 50px rgba(0,0,0,.48),0 0 32px rgba(var(--accent-rgb),.12);
+  opacity:0;transform:translateY(10px) scale(.985);transform-origin:bottom right;
+  visibility:hidden;pointer-events:none;
+  transition:opacity .18s ease,transform .22s cubic-bezier(.2,.75,.25,1),visibility .18s;
+}
+.equalizer-panel.open{opacity:1;transform:none;visibility:visible;pointer-events:auto}
+.equalizer-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.equalizer-head>div{display:flex;align-items:baseline;gap:8px}
+.equalizer-head strong{font-size:14px}
+.equalizer-head span{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:1px}
+.equalizer-enable{position:relative;width:40px;height:23px;cursor:pointer}
+.equalizer-enable input{position:absolute;opacity:0;width:0;height:0}
+.equalizer-enable span{position:absolute;inset:0;border-radius:99px;background:rgba(120,170,255,.14);box-shadow:inset 0 0 0 1px rgba(var(--accent-hi-rgb),.22);transition:.2s}
+.equalizer-enable span::after{content:'';position:absolute;left:3px;top:3px;width:17px;height:17px;border-radius:50%;background:#e8f4ff;box-shadow:0 1px 3px rgba(0,0,0,.4);transition:.2s}
+.equalizer-enable input:checked+span{background:var(--blue);box-shadow:0 0 14px rgba(var(--accent-rgb),.45)}
+.equalizer-enable input:checked+span::after{left:20px}
+.equalizer-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.equalizer-toolbar .set-input{width:180px;padding:7px 10px}
+.equalizer-bands{display:grid;grid-template-columns:repeat(8,minmax(38px,1fr));gap:7px;height:180px}
+.eq-band{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-width:0}
+.eq-band output{height:18px;font-size:10px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.eq-band input[type=range]{
+  width:128px;height:5px;margin:58px 0 52px;
+  -webkit-appearance:none;appearance:none;
+  background:linear-gradient(90deg,var(--blue) 50%,rgba(var(--accent-hi-rgb),.16) 50%);
+  border-radius:99px;transform:rotate(-90deg);cursor:pointer;
+}
+.eq-band input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;border:none;background:var(--accent-hi);box-shadow:0 0 10px rgba(var(--accent-rgb),.75)}
+.eq-band input[type=range]::-moz-range-thumb{width:13px;height:13px;border-radius:50%;border:none;background:var(--accent-hi);box-shadow:0 0 10px rgba(var(--accent-rgb),.75)}
+.eq-band label{height:18px;font-size:10px;color:var(--muted);white-space:nowrap}
 
 /* Track-switch transition overlay */
 .xfade-bar{
@@ -747,6 +783,13 @@ body::after{
   .viz{order:4;width:100%}
   .lyrics-panel{width:min(340px,85vw)}
   .toast{bottom:170px}
+}
+
+@media(max-width:500px){
+  .equalizer-panel{right:8px;width:calc(100vw - 16px)}
+  .equalizer-bands{grid-template-columns:repeat(4,minmax(38px,1fr));height:280px}
+  .eq-band input[type=range]{width:108px;margin:28px 0 22px}
+  .equalizer-toolbar .set-input{width:150px}
 }
 
 /* Settings */
