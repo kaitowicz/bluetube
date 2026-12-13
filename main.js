@@ -1090,7 +1090,7 @@ const runYtDlp = (args, videoId, extraArgs = []) => new Promise((resolve, reject
       mainWindow?.webContents.send('yt:dl-progress', { videoId, pct: 100 });
       resolve();
     } else {
-      reject(new Error(errBuf.trim().split(/\r?\n/).filter(Boolean).pop() || `yt-dlp exit ${code}`));
+      reject(new Error(polishStreamError(errBuf.trim().split(/\r?\n/).filter(Boolean).pop()) || `yt-dlp exit ${code}`));
     }
   });
 });
@@ -1226,6 +1226,34 @@ const cacheStream = (videoId, url) => {
   try { exp = Number(new URL(url).searchParams.get('expire')) || 0; } catch (_) {}
   streamCache.set(videoId, { url, at: Date.now(), exp });
 };
+// Wyciąga czytelny komunikat z błędu yt-dlp (prawdziwa przyczyna jest w stderr).
+const ytdlpErrorText = (err) => {
+  const raw = String(err?.stderr || '');
+  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const errLine = [...lines].reverse().find((l) => /^ERROR:/i.test(l));
+  if (errLine) return errLine.replace(/^ERROR:\s*/i, '');
+  if (lines.length) return lines[lines.length - 1];
+  return String(err?.message || err).replace(/^Command failed:.*$/s, 'yt-dlp zakończył się błędem');
+};
+
+// Tłumaczy typowe błędy yt-dlp na krótki komunikat dla użytkownika.
+const polishStreamError = (text) => {
+  const msg = String(text || '');
+  if (/This video is unavailable|Video unavailable/i.test(msg)) {
+    return 'Ten utwór jest niedostępny (usunięty, prywatny lub zablokowany w Twoim kraju).';
+  }
+  if (/Sign in to confirm|not a bot|confirm your age|age-restricted/i.test(msg)) {
+    return 'YouTube wymaga zalogowania. Zaloguj się ponownie i spróbuj jeszcze raz.';
+  }
+  if (/format is not available|Requested format/i.test(msg)) {
+    return 'Brak dostępnego formatu audio dla tego utworu.';
+  }
+  if (/timed? ?out|ETIMEDOUT|ESOCKETTIMEDOUT/i.test(msg)) {
+    return 'YouTube nie odpowiedział na czas. Spróbuj ponownie.';
+  }
+  return msg;
+};
+
 const getStreamUrl = async (videoId, args) => {
   const watchUrl = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
   const { cmd, prefix } = ytdlpBase();
@@ -1235,38 +1263,50 @@ const getStreamUrl = async (videoId, args) => {
     const audioUrl = stdout.trim().split(/\r?\n/)[0];
     if (!audioUrl) throw new Error('yt-dlp nie zwrócił adresu audio');
     return audioUrl;
+  } catch (error) {
+    // Pełne polecenie i stderr tylko do logu, nigdy do UI.
+    console.error('[yt-dlp] stream failed:', videoId, '\n' + String(error?.stderr || error?.message || error));
+    const wrapped = new Error(polishStreamError(ytdlpErrorText(error)));
+    wrapped.cause = error;
+    throw wrapped;
   } finally {
     removeCookieDir(cookieAuth?.cookieDir);
   }
 };
+
+// Próbuje android client, potem domyślnego; zachowuje pierwszy błąd, gdy oba zawiodą.
+const getStreamUrlWithFallback = async (videoId) => {
+  try {
+    return await getStreamUrl(videoId, ['--extractor-args', 'youtube:player_client=android']);
+  } catch (firstError) {
+    try {
+      return await getStreamUrl(videoId, []);
+    } catch (_) {
+      throw firstError;
+    }
+  }
+};
+
 ipcMain.handle('yt:stream', async (_e, videoId) => {
   try {
     const cached = streamCacheFresh(videoId);
     if (cached) return cached;
-    let audioUrl;
-    try {
-      audioUrl = await getStreamUrl(videoId, ['--extractor-args', 'youtube:player_client=android']);
-    } catch (_) {
-      audioUrl = await getStreamUrl(videoId, []);
-    }
+    const audioUrl = await getStreamUrlWithFallback(videoId);
     cacheStream(videoId, audioUrl);
     return audioUrl;
   } catch (error) {
-    throw new Error(`Nie udało się pobrać strumienia audio: ${error?.message || error}`);
+    const msg = String(error?.message || error);
+    throw new Error(msg.startsWith('Nie udało się') ? msg : `Nie udało się pobrać strumienia audio: ${msg}`);
   }
 });
 ipcMain.handle('yt:stream-prefetch', async (_e, videoId) => {
   try {
     if (!videoId || streamCacheFresh(videoId)) return true;
-    let audioUrl;
-    try {
-      audioUrl = await getStreamUrl(videoId, ['--extractor-args', 'youtube:player_client=android']);
-    } catch (_) {
-      audioUrl = await getStreamUrl(videoId, []);
-    }
+    const audioUrl = await getStreamUrlWithFallback(videoId);
     cacheStream(videoId, audioUrl);
     return true;
-  } catch (_) {
+  } catch (error) {
+    console.error('[yt:stream-prefetch]', videoId, error?.message || error);
     return false;
   }
 });
