@@ -1,7 +1,7 @@
 {
   "name": "bluetube-music",
   "productName": "bluetube music",
-  "version": "3.3.0",
+  "version": "3.3.1",
   "description": "bluetube music — klient YouTube Music na desktop",
   "main": "main.js",
   "scripts": {
@@ -46,9 +46,6 @@
       "installerHeader": "build/installerHeader.bmp",
       "installerSidebar": "build/installerSidebar.bmp",
       "shortcutName": "bluetube music"
-    },
-    "portable": {
-      "artifactName": "bluetube-music-${version}-portable.exe"
     },
     "publish": [
       {
