@@ -7,24 +7,23 @@ const audioB = document.createElement('audio');
 audioB.preload = 'auto';
 window.__audioEls = [audioA, audioB];
 let audio = audioA;
-const TRACK_DURATION_KEY = 'bluetube:track-durations';
-const trackDurations = new Map();
-try {
-  const storedDurations = JSON.parse(localStorage.getItem(TRACK_DURATION_KEY) || '[]');
-  if (Array.isArray(storedDurations)) storedDurations.forEach(([id, seconds]) => {
-    if (typeof id === 'string' && Number.isFinite(seconds) && seconds > 0) trackDurations.set(id, seconds);
-  });
-} catch (_) {}
-const durationRequests = new Set();
-const durationQueue = [];
-let activeDurationRequests = 0;
-const durationObservers = new WeakMap();
+// equalizer żyje w osobnym module (renderer/lib/equalizer.js)
+EQManager.init(() => [audioA, audioB]);
 const hasMediaSession = 'mediaSession' in navigator;
 let lastPosSync = 0;
 const XF_MS = 1600;
+// minimalny czas widoczności ekranu przełączania — bez tego znikał, gdy
+// adres strumienia wracał z cache/API szybciej niż zdążył się pokazać
+const XFADE_MIN_SHOW_MS = 1100;
 const queuePanel = $('#queuePanel');
 const queueList = $('#queueList');
 const miniBtn = $('#miniBtn');
+// panel tekstu piosenki — deklaracje na górze, bo pętla postępu i loadCurrent
+// sięgają do nich zanim dojdzie do sekcji Lyrics (kolejność TDZ)
+const lyricsPanel = $('#lyricsPanel');
+const lyricsBody = $('#lyricsBody');
+let lyricsLines = [];
+let activeLyric = -1;
 
 const state = {
   queue: [],
@@ -36,109 +35,6 @@ const state = {
   loggedIn: false,
   userName: '',
 };
-
-const safe = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const thumb = (item) => item.thumbnail || item.thumbnails?.[0]?.url || '';
-const artistOf = (item) => item.artists?.[0]?.name || item.artist || item.author || '';
-// nazwa artysty jako klikalny link do profilu (jak w YT Music)
-const artistLink = (item) => {
-  const name = artistOf(item);
-  if (!name) return '';
-  const id = item.artistId || item.channelId || '';
-  return id
-    ? `<span class="artist-link" data-artist="${safe(id)}">${safe(name)}<svg class="artist-go" viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M14 3v10l3.2-1.69l.22-.03c.29 0 .55.12.74.32l.74.77l-4.9 4.2c-.26.27-.61.43-1 .43H6.5c-.77 0-1.5-.7-1.5-1.5v-4.36c0-.61.35-1.14.85-1.34l4.94-2.2L12 7.47V3a1 1 0 0 1 1-1a1 1 0 0 1 1 1M5 19h8v3H5z"/></svg></span>`
-    : safe(name);
-};
-const durOf = (item) => {
-  const cached = item?.videoId && trackDurations.get(item.videoId);
-  const raw = cached || item?.length || item?.duration || item?.duration_seconds || item?.durationSeconds || '';
-  const value = typeof raw === 'object' ? raw?.seconds ?? raw?.totalSeconds : raw;
-  if (typeof value === 'number' || (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value.trim()))) {
-    const seconds = Math.floor(Number(value));
-    if (!Number.isFinite(seconds) || seconds < 0) return '';
-    const hours = Math.floor(seconds / 3600);
-    const minutes = Math.floor((seconds % 3600) / 60);
-    const remainder = seconds % 60;
-    return hours
-      ? `${hours}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`
-      : `${minutes}:${String(remainder).padStart(2, '0')}`;
-  }
-  if (typeof value !== 'string') return '';
-  const parts = value.trim().split(':');
-  if ((parts.length !== 2 && parts.length !== 3) || parts.some((part) => !/^\d+$/.test(part))) return value;
-  const numbers = parts.map(Number);
-  if (numbers.at(-1) >= 60 || (numbers.length === 3 && numbers[1] >= 60)) return value;
-  return numbers.length === 3
-    ? `${numbers[0]}:${String(numbers[1]).padStart(2, '0')}:${String(numbers[2]).padStart(2, '0')}`
-    : `${numbers[0]}:${String(numbers[1]).padStart(2, '0')}`;
-};
-const itemData = (item) => encodeURIComponent(JSON.stringify(item));
-
-function updateTrackDuration(videoId, seconds) {
-  if (!Number.isFinite(seconds) || seconds <= 0) return;
-  trackDurations.delete(videoId);
-  trackDurations.set(videoId, seconds);
-  while (trackDurations.size > 500) trackDurations.delete(trackDurations.keys().next().value);
-  try { localStorage.setItem(TRACK_DURATION_KEY, JSON.stringify([...trackDurations])); } catch (_) {}
-  const formatted = durOf({ videoId });
-  document.querySelectorAll('[data-duration-id]').forEach((el) => {
-    if (el.dataset.durationId !== videoId) return;
-    const label = el.querySelector('.row-dur, .q-duration');
-    if (label) label.textContent = formatted;
-  });
-}
-
-function pumpDurationQueue() {
-  while (activeDurationRequests < 3 && durationQueue.length) {
-    const videoId = durationQueue.shift();
-    activeDurationRequests++;
-    Promise.resolve().then(() => {
-      if (typeof window.ytmusic?.trackDuration !== 'function') throw new Error('Brak obsługi pobierania czasu utworu.');
-      return window.ytmusic.trackDuration(videoId);
-    })
-      .then((seconds) => updateTrackDuration(videoId, Number(seconds)))
-      .catch((err) => console.warn(`Nie udało się pobrać czasu utworu ${videoId}:`, err))
-      .finally(() => {
-        activeDurationRequests--;
-        durationRequests.delete(videoId);
-        pumpDurationQueue();
-      });
-  }
-}
-
-function observeTrackDurations(root) {
-  if (!root) return;
-  const observerRoot = root === content || content.contains(root) ? content : root;
-  durationObservers.get(observerRoot)?.disconnect();
-  const targets = observerRoot.querySelectorAll('[data-duration-id]');
-  if (!targets.length) return;
-  if (!('IntersectionObserver' in window)) {
-    targets.forEach((el) => requestTrackDuration(el.dataset.durationId));
-    return;
-  }
-  const observer = new IntersectionObserver((entries) => {
-    entries.forEach((entry) => {
-      if (!entry.isIntersecting) return;
-      observer.unobserve(entry.target);
-      requestTrackDuration(entry.target.dataset.durationId);
-    });
-  }, { root: observerRoot, rootMargin: '120px' });
-  durationObservers.set(observerRoot, observer);
-  targets.forEach((el) => {
-    if (!trackDurations.has(el.dataset.durationId)) observer.observe(el);
-    else {
-      const label = el.querySelector('.row-dur, .q-duration');
-      if (label) label.textContent = durOf({ videoId: el.dataset.durationId });
-    }
-  });
-}
-
-function requestTrackDuration(videoId) {
-  if (!videoId || trackDurations.has(videoId) || durationRequests.has(videoId)) return;
-  durationRequests.add(videoId);
-  durationQueue.push(videoId);
-  pumpDurationQueue();
-}
 
 /* custom dropdown — opakowuje <select>: ukrywa go i rysuje przycisk + menu.
    Menu to portal do <body> z position:fixed — zawsze na wierzchu, bez
@@ -242,70 +138,6 @@ function enhanceSelect(sel) {
 
 /* ---------- Cache zakładek (localStorage + TTL, instant paint + refresh) ---------- */
 let activeView = 'home';
-const CACHE_PREFIX = 'bluetube:cache:';
-const VIEW_TTL = { home: 10 * 60e3, playlists: 10 * 60e3, liked: 3 * 60e3, history: 3 * 60e3, search: 5 * 60e3 };
-const cacheMemory = new Map();
-const tabLoads = new Map();
-let cacheGeneration = 0;
-const cacheRead = (key) => {
-  if (cacheMemory.has(key)) return cacheMemory.get(key);
-  try {
-    const raw = localStorage.getItem(CACHE_PREFIX + key);
-    if (!raw) return null;
-    const c = JSON.parse(raw);
-    cacheMemory.set(key, c);
-    return c;
-  } catch (_) { return null; }
-};
-const cacheWrite = (key, v) => {
-  const c = { t: Date.now(), v };
-  cacheMemory.set(key, c);
-  try { localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(c)); } catch (_) {}
-};
-const cacheFresh = (key, ttl) => {
-  const c = cacheRead(key);
-  return c && Date.now() - c.t < ttl ? c.v : null;
-};
-const cacheClearAll = () => {
-  cacheGeneration++;
-  cacheMemory.clear();
-  tabLoads.clear();
-  try { Object.keys(localStorage).filter((k) => k.startsWith(CACHE_PREFIX)).forEach((k) => localStorage.removeItem(k)); } catch (_) {}
-};
-
-// Jeden odświeżany zestaw danych na zakładkę. Świeży cache jest zwracany
-// natychmiast; nieświeży jest najpierw malowany, a potem cicho odświeżany.
-function loadTabData(key, ttl, fetcher, painter) {
-  const fresh = cacheFresh(key, ttl);
-  if (fresh) {
-    painter?.(fresh);
-    return Promise.resolve(fresh);
-  }
-
-  const stale = cacheRead(key)?.v;
-  if (stale) painter?.(stale);
-  if (tabLoads.has(key)) return tabLoads.get(key);
-
-  const generation = cacheGeneration;
-  const load = (async () => {
-    try {
-      const value = await fetcher();
-      if (generation === cacheGeneration) {
-        cacheWrite(key, value);
-        painter?.(value);
-      }
-      return value;
-    } catch (err) {
-      if (stale) return stale;
-      throw err;
-    } finally {
-      if (tabLoads.get(key) === load) tabLoads.delete(key);
-    }
-  })();
-  tabLoads.set(key, load);
-  return load;
-}
-
 const toastEl = $('#toast');
 let toastTimer;
 function toast(msg) {
@@ -1321,19 +1153,14 @@ function isCurrent(item) {
   return !!(item.localUrl && item.localUrl === state.current.localUrl);
 }
 
-function fmt(sec) {
-  if (!isFinite(sec) || sec < 0) return '0:00';
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
-  return `${m}:${String(s).padStart(2, '0')}`;
-}
-
-async function playQueue(tracks, start = 0) {
+async function playQueue(tracks, start) {
   if (!switchReady()) return;
   state.queue = (tracks || []).filter((t) => t.videoId || t.localUrl);
   if (!state.queue.length) return;
-  state.index = Math.max(0, Math.min(start, state.queue.length - 1));
-  if (state.shuffle) state.index = Math.floor(Math.random() * state.queue.length);
+  const hasStart = Number.isInteger(start);
+  const picked = Math.max(0, Math.min(hasStart ? start : 0, state.queue.length - 1));
+  // klik w konkretny wiersz zawsze gra ten wiersz; losujemy tylko start bez wskazania
+  state.index = state.shuffle && !hasStart ? Math.floor(Math.random() * state.queue.length) : picked;
   await loadCurrent();
   renderQueue();
 }
@@ -1347,15 +1174,19 @@ async function playIndex(i, force = false) {
 }
 
 const xfadeBar = $('#xfadeBar');
-const SWITCH_COOLDOWN_MS = 5000;
+// blokada tylko przed podwójnym startem; klik użytkownika nie może czekać 5 s
+const SWITCH_COOLDOWN_MS = 250;
 let loadSeq = 0;
 let pendingLoads = 0;
 let lastSwitchAt = 0;
+let lastErrorRetry = 0;
 let noSwitchFx = false;
 let loadFailStreak = 0; // kolejne nieudane próby odtwarzania — chroni przed zapętlaniem przy awarii całej kolejki
 const switchReady = () => performance.now() - lastSwitchAt >= SWITCH_COOLDOWN_MS;
 
+let switchShownAt = 0;
 function showSwitchUI(prev, cur) {
+  switchShownAt = performance.now();
   const t1 = prev ? thumb(prev) : '';
   $('#xfArt1').style.display = t1 ? '' : 'none';
   if (t1) $('#xfArt1').src = t1;
@@ -1373,13 +1204,15 @@ function showSwitchUI(prev, cur) {
 async function loadCurrent() {
   const item = state.queue[state.index];
   if (!item) return;
-  eqEnsureReady();
+  EQManager.ensureReady();
   lastSwitchAt = performance.now();
   pendingLoads++;
   const seq = ++loadSeq;
   const prevItem = state.current;
   state.current = item;
-  const switchTimer = noSwitchFx ? null : setTimeout(() => { if (seq === loadSeq) showSwitchUI(prevItem, item); }, 40);
+  // pokazujemy od razu — strumień z cache/API wraca szybciej niż stary timer 40 ms,
+  // a wcześniej clearTimeout w ścieżce sukcesu kasował nakładkę i nigdy się nie pokazywała
+  if (!noSwitchFx) showSwitchUI(prevItem, item);
   document.querySelector('.player').classList.add('loading');
   try {
     let url = item.localUrl;
@@ -1405,11 +1238,25 @@ async function loadCurrent() {
     }
     pendingSeek = null;
     await nextEl.play().catch(() => {});
-    clearTimeout(switchTimer);
     if (seq !== loadSeq) { nextEl.pause(); return; }
     audio = nextEl;
     loadFailStreak = 0;
-    xfadeBar.classList.add('hidden');
+    hideSwitchUI(seq);
+    // watchdog: element twierdzi, że gra, ale nie leci ani sekunda (np. adres
+    // bez ważnego tokenu). Wtedy czyścimy adres i próbujemy jeszcze raz.
+    if (item.videoId && !item.localUrl) {
+      const startedAt = nextEl.currentTime;
+      setTimeout(() => {
+        if (seq !== loadSeq || audio !== nextEl) return;
+        if (nextEl.paused || nextEl.currentTime > startedAt + 0.5) return;
+        if (performance.now() - lastErrorRetry < 15000) return;
+        lastErrorRetry = performance.now();
+        if (lastStreamUrl?.videoId === item.videoId) lastStreamUrl = null;
+        ytmusic.streamInvalidate?.(item.videoId).catch(() => {});
+        toast(t('audioError'));
+        loadCurrent().catch(() => {});
+      }, 7000);
+    }
     if (item.videoId) ytmusic.trackPlay?.(item.videoId).catch(() => {});
 
     $('#title').textContent = item.title || t('untitled');
@@ -1431,7 +1278,6 @@ async function loadCurrent() {
     }
     updatePlayIcon();
   } catch (err) {
-    clearTimeout(switchTimer);
     xfadeBar.classList.add('hidden');
     document.querySelector('.player').classList.remove('loading');
     toast(err.message || t('couldNotPlay'));
@@ -1450,9 +1296,22 @@ async function loadCurrent() {
   prefetchNext();
 }
 
+// nakładka gaśnie nie szybciej niż po XFADE_MIN_SHOW_MS; seq chroni przed
+// ukryciem nowszej nakładki przez spóźniony stary load
+function hideSwitchUI(seq) {
+  if (seq !== undefined && seq !== loadSeq) return;
+  const elapsed = switchShownAt ? performance.now() - switchShownAt : XFADE_MIN_SHOW_MS;
+  const wait = Math.max(0, XFADE_MIN_SHOW_MS - elapsed);
+  setTimeout(() => {
+    if (seq !== undefined && seq !== loadSeq) return;
+    xfadeBar.classList.add('hidden');
+  }, wait);
+}
+
 function prefetchNext() {
   if (!state.queue.length) return;
-  const depth = Math.min(3, state.queue.length - 1);
+  if (state.current?.localUrl) return; // plik z dysku nie potrzebuje strumienia
+  const depth = Math.min(2, state.queue.length - 1);
   for (let k = 1; k <= depth; k++) {
     let ni = state.index + k;
     if (ni >= state.queue.length) {
@@ -1531,11 +1390,11 @@ function fadeTo(el, from, to, dur, done) {
 }
 
 function markPlayingRows() {
+  // bez JSON.parse każdego wiersza — wiersze z videoId mają data-duration-id
+  const curId = state.current?.videoId || '';
   document.querySelectorAll('.row').forEach((el) => {
-    try {
-      const item = JSON.parse(decodeURIComponent(el.dataset.item));
-      el.classList.toggle('playing', isCurrent(item));
-    } catch (_) {}
+    const vid = el.dataset.durationId || '';
+    el.classList.toggle('playing', !!curId && vid === curId);
   });
 }
 
@@ -1585,7 +1444,20 @@ function wireAudioEvents(el) {
   el.addEventListener('error', (e) => {
     if (e.target !== audio) return;
     document.querySelector('.player').classList.remove('loading');
-    if (state.current?.videoId) toast(t('audioError'));
+    const cur = state.current;
+    if (!cur?.videoId) return;
+    // wygasły/zerwany strumień: jedna ponowna próba z nowym adresem audio
+    const now = performance.now();
+    if (!cur.localUrl && now - lastErrorRetry > 15000) {
+      lastErrorRetry = now;
+      if (lastStreamUrl?.videoId === cur.videoId) lastStreamUrl = null;
+      // adres z cache mógł być nieużywalny — czyścimy go w procesie głównym,
+      // żeby kolejna próba pobrała świeży (albo przez yt-dlp)
+      ytmusic.streamInvalidate?.(cur.videoId).catch(() => {});
+      loadCurrent().catch(() => {});
+      return;
+    }
+    toast(t('audioError'));
   });
 }
 wireAudioEvents(audioA);
@@ -1654,155 +1526,6 @@ $('#muteBtn').onclick = () => {
 };
 audioA.volume = volLevel;
 
-/* Equalizer */
-const EQ_FREQUENCIES = [60, 170, 310, 600, 1000, 3000, 6000, 14000];
-const EQ_PRESETS = {
-  flat: [0, 0, 0, 0, 0, 0, 0, 0],
-  bass: [7, 6, 4, 2, 0, 0, 0, 0],
-  rock: [5, 3, -2, -3, 1, 4, 5, 4],
-  vocal: [-2, -1, 0, 3, 5, 4, 2, 0],
-  electronic: [5, 4, 1, -1, 2, 4, 6, 5],
-  jazz: [4, 2, 1, 2, -1, 1, 3, 4],
-};
-let eqContext = null;
-let eqEnabled = window.getSettings?.().playback?.eqEnabled === true;
-const storedEqGains = window.getSettings?.().playback?.eqGains || EQ_PRESETS.flat;
-let eqGains = EQ_FREQUENCIES.map((_, index) => {
-  const gain = Number(storedEqGains[index]);
-  return Number.isFinite(gain) ? Math.max(-12, Math.min(12, gain)) : 0;
-});
-const eqGraphs = new WeakMap();
-const eqFilterChains = [];
-
-function eqFrequencyLabel(freq) {
-  return freq >= 1000 ? `${freq / 1000}k` : `${freq}`;
-}
-
-function eqApplyGains() {
-  eqFilterChains.forEach((filters) => {
-    filters.forEach((filter, index) => {
-      if (!filter) return;
-      const gain = eqEnabled ? (eqGains[index] || 0) : 0;
-      if (eqContext) filter.gain.setTargetAtTime(gain, eqContext.currentTime, 0.015);
-    });
-  });
-}
-
-function eqBuildGraph(el) {
-  if (eqGraphs.has(el)) return eqGraphs.get(el);
-  if (!eqContext) {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return null;
-    eqContext = new AudioContextClass();
-  }
-  const source = eqContext.createMediaElementSource(el);
-  const filters = EQ_FREQUENCIES.map((frequency, index) => {
-    const filter = eqContext.createBiquadFilter();
-    filter.type = index === 0 || index === EQ_FREQUENCIES.length - 1 ? 'lowshelf' : 'peaking';
-    if (index === EQ_FREQUENCIES.length - 1) filter.type = 'highshelf';
-    filter.frequency.value = frequency;
-    filter.Q.value = 1.1;
-    filter.gain.value = eqEnabled ? (eqGains[index] || 0) : 0;
-    return filter;
-  });
-  source.connect(filters[0]);
-  for (let i = 0; i < filters.length - 1; i++) filters[i].connect(filters[i + 1]);
-  filters[filters.length - 1].connect(eqContext.destination);
-  const graph = { source, filters };
-  eqGraphs.set(el, graph);
-  eqFilterChains.push(filters);
-  return graph;
-}
-
-async function eqEnsureReady() {
-  eqBuildGraph(audioA);
-  eqBuildGraph(audioB);
-  if (eqContext?.state === 'suspended') {
-    try { await eqContext.resume(); } catch (_) {}
-  }
-  eqApplyGains();
-}
-
-function eqRenderBands() {
-  const container = $('#eqBands');
-  container.innerHTML = EQ_FREQUENCIES.map((frequency, index) => `
-    <div class="eq-band">
-      <output id="eqVal${index}" for="eqRange${index}">${eqGains[index] > 0 ? '+' : ''}${eqGains[index]} dB</output>
-      <input id="eqRange${index}" type="range" min="-12" max="12" step="1" value="${eqGains[index] || 0}" aria-label="${eqFrequencyLabel(frequency)} Hz" />
-      <label for="eqRange${index}">${eqFrequencyLabel(frequency)}</label>
-    </div>
-  `).join('');
-  EQ_FREQUENCIES.forEach((_, index) => {
-    const range = $(`#eqRange${index}`);
-    range.oninput = () => {
-      const gain = Number(range.value);
-      eqGains[index] = gain;
-      $(`#eqVal${index}`).textContent = `${gain > 0 ? '+' : ''}${gain} dB`;
-      range.style.background = `linear-gradient(90deg,var(--blue) ${((gain + 12) / 24) * 100}%,rgba(var(--accent-hi-rgb),.16) ${((gain + 12) / 24) * 100}%)`;
-      eqApplyGains();
-      $('#eqPreset').value = '';
-      eqSave();
-    };
-    const gain = eqGains[index] || 0;
-    range.style.background = `linear-gradient(90deg,var(--blue) ${((gain + 12) / 24) * 100}%,rgba(var(--accent-hi-rgb),.16) ${((gain + 12) / 24) * 100}%)`;
-  });
-  eqSyncEnabled();
-}
-
-function eqSave() {
-  window.saveSettings({ playback: { eqEnabled, eqGains } });
-}
-
-function eqSyncEnabled() {
-  $('#eqEnabled').checked = eqEnabled;
-  $('#eqBtn').classList.toggle('active', eqEnabled);
-  $('#equalizerStatus').textContent = t(eqEnabled ? 'eqOn' : 'eqOff');
-  eqApplyGains();
-}
-
-function eqSetPreset(name) {
-  const preset = EQ_PRESETS[name];
-  if (!preset) return;
-  eqGains = preset.slice();
-  eqEnabled = true;
-  eqRenderBands();
-  eqSave();
-  eqApplyGains();
-  eqEnsureReady();
-}
-
-eqRenderBands();
-$('#eqEnabled').onchange = (e) => {
-  eqEnabled = e.target.checked;
-  eqSyncEnabled();
-  eqSave();
-  eqEnsureReady();
-};
-$('#eqPreset').onchange = (e) => eqSetPreset(e.target.value);
-$('#eqReset').onclick = () => {
-  eqGains = EQ_PRESETS.flat.slice();
-  eqEnabled = false;
-  $('#eqPreset').value = 'flat';
-  eqRenderBands();
-  eqSave();
-};
-
-function eqSetOpen(open) {
-  $('#equalizerPanel').classList.toggle('open', open);
-  $('#equalizerPanel').setAttribute('aria-hidden', open ? 'false' : 'true');
-  $('#eqBtn').setAttribute('aria-expanded', open ? 'true' : 'false');
-  $('#eqBtn').classList.toggle('active', open || eqEnabled);
-  if (open) eqEnsureReady();
-}
-$('#eqBtn').onclick = () => eqSetOpen(!$('#equalizerPanel').classList.contains('open'));
-document.addEventListener('pointerdown', (event) => {
-  if (!$('#equalizerPanel').classList.contains('open')) return;
-  if (!event.target.closest('#equalizerPanel') && !event.target.closest('#eqBtn')) eqSetOpen(false);
-});
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') eqSetOpen(false);
-});
-
 /* ---------- Mini player ---------- */
 function miniOpts() {
   const m = window.getSettings?.().mini || {};
@@ -1815,9 +1538,14 @@ function miniOpts() {
   };
 }
 
+let lastMiniKey = '';
 function syncMini() {
   if (!window.ytmusic?.mini) return;
   const cur = state.current;
+  // pętla odtwarzania woła to 2x/s — wysyłamy IPC tylko gdy stan naprawdę się zmienił
+  const key = cur ? `${cur.videoId || cur.localUrl}|${audio.paused}|${Math.round((audio.currentTime || 0) * 2)}` : 'none';
+  if (key === lastMiniKey) return;
+  lastMiniKey = key;
   const opts = miniOpts();
   if (!cur) { ytmusic.mini.update({ clear: true, opts }); return; }
   ytmusic.mini.update({
@@ -1879,7 +1607,10 @@ function btNext() {
     if (state.queue.length > 1 && ni === state.index) ni = (ni + 1) % state.queue.length;
   } else {
     ni = state.index + 1;
-    if (ni >= state.queue.length) ni = state.repeat === 'all' ? 0 : state.index;
+    if (ni >= state.queue.length) {
+      if (state.repeat === 'all') ni = 0;
+      else { audio.pause(); updatePlayIcon(); return; }
+    }
   }
   playIndex(ni, true);
 }
@@ -1950,9 +1681,17 @@ function setQSelMode(on) {
 
 function toggleQSel(item) {
   if (qSel.has(item)) qSel.delete(item); else qSel.add(item);
-  if (!qSelMode) qSelMode = true; // ctrl+klik włącza tryb, żeby było widać checkboxy
+  if (!qSelMode) {
+    // pierwszy ctrl+klik włącza tryb — dopiero wtedy potrzebne są checkboxy
+    qSelMode = true;
+    syncQSelUI();
+    renderQueue();
+    return;
+  }
   syncQSelUI();
-  renderQueue();
+  const idx = state.queue.indexOf(item);
+  const row = idx >= 0 ? queueList.querySelector(`.queue-item[data-i="${idx}"]`) : null;
+  row?.classList.toggle('selected', qSel.has(item));
 }
 
 function renderQueue() {
@@ -2092,7 +1831,7 @@ const rateTrack = async (item, rating) => {
   if (!state.loggedIn) { toast(t('loginToLike')); return; }
   try {
     await ytmusic.rateSong(v, rating);
-    try { localStorage.removeItem(CACHE_PREFIX + 'liked'); } catch (_) {}
+    cacheRemove('liked');
     const liked = rating === 'LIKE';
     const disliked = rating === 'DISLIKE';
     item.liked = liked;
@@ -2427,141 +2166,6 @@ function fitSkinPanels() {
   }));
 }
 
-/* ---------- Motyw UI (mody JSON: mods/themes, legacy mods/cthemes) ---------- */
-const hexRgb = (hex) => {
-  let h = String(hex || '').trim();
-  if (!h.startsWith('#')) return null;
-  h = h.slice(1);
-  if (h.length === 3 || h.length === 4) h = h.slice(0, 3).split('').map((c) => c + c).join('');
-  if (h.length === 8) h = h.slice(0, 6);
-  if (!/^[0-9a-f]{6}$/i.test(h)) return null;
-  const n = parseInt(h, 16);
-  return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
-};
-const colorToRgb = (value) => {
-  const v = String(value || '').trim();
-  const rgb = hexRgb(v);
-  if (rgb) return rgb;
-  const m = v.match(/^rgba?\(([^)]+)\)$/i);
-  if (!m) return null;
-  const parts = m[1].split(',').map((p) => parseFloat(p)).filter((n) => Number.isFinite(n));
-  if (parts.length < 3) return null;
-  return parts.slice(0, 3).map((n) => Math.max(0, Math.min(255, Math.round(n)))).join(',');
-};
-const normalizeHex = (value) => {
-  const v = String(value || '').trim();
-  if (!v.startsWith('#')) return null;
-  let h = v.slice(1);
-  if (h.length === 3 || h.length === 4) h = h.slice(0, 3).split('').map((c) => c + c).join('');
-  if (h.length === 8) h = h.slice(0, 6);
-  return /^[0-9a-f]{6}$/i.test(h) ? `#${h}` : null;
-};
-const shadeHex = (hex, f) => {
-  const n = parseInt(normalizeHex(hex)?.slice(1) || '0', 16);
-  const c = (v) => Math.max(0, Math.min(255, Math.round(v + (f > 0 ? (255 - v) * f : v * f))));
-  return `#${((c(n >> 16 & 255) << 16) | (c(n >> 8 & 255) << 8) | c(n & 255)).toString(16).padStart(6, '0')}`;
-};
-const THEME_COLOR_ALIASES = {
-  primary: 'blue',
-  primary2: 'blue-2',
-  'primary-2': 'blue-2',
-  main: 'blue',
-  main2: 'blue-2',
-  'main-2': 'blue-2',
-  blue2: 'blue-2',
-  secondary: 'accent2',
-  'secondary-2': 'accent2',
-  'accent-2': 'accent2',
-  highlight: 'accent',
-  highlight2: 'accent-hi',
-  'highlight-2': 'accent-hi',
-  background: 'bg',
-  background2: 'bg-2',
-  'background-2': 'bg-2',
-};
-const cleanThemeKey = (key) => {
-  const k = String(key || '').trim().toLowerCase();
-  const alias = THEME_COLOR_ALIASES[k] || k;
-  return alias.replace(/[^a-z0-9_-]/g, '');
-};
-let appliedThemeVars = [];
-const clearThemeVars = () => {
-  const r = document.documentElement.style;
-  appliedThemeVars.forEach((name) => r.removeProperty(name));
-  appliedThemeVars = [];
-};
-async function refreshTheme() {
-  clearThemeVars();
-  const want = window.getSettings?.().appearance?.theme || '';
-  if (!want) return;
-  let j = null;
-  try {
-    const mods = (await ytmusic.mods?.list?.()) || [];
-    const m = mods.find((x) => x.kind === 'theme' && x.id === want);
-    if (m) j = JSON.parse((await ytmusic.mods.read(m.path)) || 'null');
-  } catch (_) {}
-  if (!j || typeof j !== 'object') return;
-
-  const colors = {};
-  const legacy = { accent: 'accent', accent2: 'accent2', accentHi: 'accent-hi', 'accent-hi': 'accent-hi', primary: 'blue', primary2: 'blue-2', 'primary-2': 'blue-2', main: 'blue', main2: 'blue-2', 'main-2': 'blue-2' };
-  for (const [from, to] of Object.entries(legacy)) {
-    if (typeof j[from] === 'string' && j[from]) colors[to] = j[from];
-  }
-  if (j.colors && typeof j.colors === 'object') {
-    for (const [k, v] of Object.entries(j.colors)) {
-      const key = cleanThemeKey(k);
-      if (key && typeof v === 'string' && v.trim()) colors[key] = v.trim();
-    }
-  }
-  const vars = {};
-  if (j.vars && typeof j.vars === 'object') {
-    for (const [k, v] of Object.entries(j.vars)) {
-      const name = String(k || '').trim();
-      if (name && v != null) vars[name.startsWith('--') ? name : `--${name}`] = String(v);
-    }
-  }
-  if (!Object.keys(colors).length && !Object.keys(vars).length) return;
-
-  // dokończ typowe pary kolorów, gdy mod podaje tylko jeden kolor
-  const accent = normalizeHex(colors.accent);
-  const blue = normalizeHex(colors.blue);
-  if (accent) {
-    colors['accent-hi'] ||= shadeHex(accent, 0.35);
-    colors.accent2 ||= shadeHex(accent, 0.45);
-  }
-  if (blue) {
-    colors['blue-2'] ||= shadeHex(blue, 0.18);
-    colors['blue-deep'] ||= shadeHex(blue, -0.28);
-    colors['blue-mid'] ||= shadeHex(blue, -0.12);
-  } else if (accent) {
-    colors.blue ||= shadeHex(accent, -0.18);
-    colors['blue-2'] ||= shadeHex(accent, 0.18);
-    colors['blue-deep'] ||= shadeHex(accent, -0.38);
-    colors['blue-mid'] ||= shadeHex(accent, -0.28);
-  }
-
-  const r = document.documentElement.style;
-  const setVar = (name, value) => {
-    const cssName = name.startsWith('--') ? name : `--${name}`;
-    r.setProperty(cssName, value);
-    appliedThemeVars.push(cssName);
-  };
-  for (const [key, value] of Object.entries(colors)) {
-    setVar(key, value);
-    if (key.endsWith('-rgb')) continue;
-    const rgb = colorToRgb(value);
-    if (rgb) {
-      setVar(`${key}-rgb`, rgb);
-      if (key === 'blue-2') setVar('blue2-rgb', rgb);
-      if (key === 'accent2') {
-        setVar('violet', value);
-        setVar('violet-rgb', rgb);
-      }
-    }
-  }
-  for (const [name, value] of Object.entries(vars)) setVar(name, value);
-}
-
 /* ---------- Edycja playlisty (własne playlisty na koncie) ---------- */
 
 const editPlaylistModal = $('#editPlaylistModal');
@@ -2602,7 +2206,7 @@ $('#epSave').onclick = async () => {
     await ytmusic.editPlaylist(editingPlaylistId, patch);
     toast(t('playlistSaved'));
     closeEditPlaylistModal();
-    try { localStorage.removeItem(CACHE_PREFIX + 'playlists'); } catch (_) {}
+    cacheRemove('playlists');
     openItem({ playlistId: editingPlaylistId, type: 'playlist' });
   } catch (err) {
     toast(err.message || t('error'));
@@ -2640,11 +2244,6 @@ async function removeFromPlaylist(playlistId, item) {
 }
 
 /* ---------- Lyrics ---------- */
-
-const lyricsPanel = $('#lyricsPanel');
-const lyricsBody = $('#lyricsBody');
-let lyricsLines = [];
-let activeLyric = -1;
 
 $('#lyricsBtn').onclick = () => {
   const open = !lyricsPanel.classList.contains('hidden');
@@ -2754,7 +2353,7 @@ const persistState = () => {
     }));
   } catch (_) {}
 };
-setInterval(persistState, 5000);
+setInterval(persistState, 15000);
 window.addEventListener('beforeunload', persistState);
 
 async function restoreLast() {

@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('ytmusic', {
   npEnsure: () => ipcRenderer.invoke('np:ensure'),
   stream: (videoId) => ipcRenderer.invoke('yt:stream', videoId),
   streamPrefetch: (videoId) => ipcRenderer.invoke('yt:stream-prefetch', videoId),
+  streamInvalidate: (videoId) => ipcRenderer.invoke('yt:stream-invalidate', videoId),
   account: () => ipcRenderer.invoke('yt:account'),
   login: () => ipcRenderer.invoke('yt:login'),
   logout: () => ipcRenderer.invoke('yt:logout'),
