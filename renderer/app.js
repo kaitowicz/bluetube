@@ -1989,6 +1989,22 @@ ytmusic.onDlProgress?.(({ pct }) => {
   let version = '';
   let notes = '';
   let percent = 0;
+  // proces główny wysyła już czysty tekst; to druga zapora na wypadek HTML
+  const plainNotes = (raw) => {
+    let s = raw;
+    if (typeof s === 'string' && (s.trim().startsWith('[') || s.trim().startsWith('{'))) {
+      try { s = JSON.parse(s); } catch (_) { /* zwykły tekst */ }
+    }
+    if (Array.isArray(s)) s = s.map((n) => (typeof n === 'string' ? n : n?.note || '')).filter(Boolean).join('\n');
+    return String(s || '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/<\s*li[^>]*>/gi, '\n• ')
+      .replace(/<\s*(br|\/p|\/div|\/h[1-6]|\/tr|\/ul|\/ol)\s*\/?>/gi, '\n')
+      .replace(/<\s*\/?[a-z][^>]*>/gi, '')
+      .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;/gi, "'")
+      .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  };
   const hide = () => {
     modal.classList.add('hidden');
     if (tbTitle) tbTitle.textContent = 'bluetube music';

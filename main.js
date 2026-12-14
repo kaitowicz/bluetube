@@ -17,6 +17,7 @@ const createNpServer = require('./main/np-server');
 const createYtAuth = require('./main/yt-auth');
 const createYtMedia = require('./main/yt-media');
 const createYtLibrary = require('./main/yt-library');
+const { toPlainNotes } = require('./main/update-notes');
 
 const execFileAsync = promisify(execFile);
 
@@ -346,9 +347,8 @@ app.whenReady().then(async () => {
       const sendUpdate = (state) => sendToMain('update:event', state);
       autoUpdater.on('error', () => {});
       autoUpdater.on('update-available', (info) => {
-        const rn = info?.releaseNotes;
-        const notes = Array.isArray(rn) ? rn.map((n) => n?.note || '').filter(Boolean).join('\n') : (rn || '');
-        sendUpdate({ status: 'available', version: info?.version, notes: String(notes).slice(0, 2000) });
+        // GitHub podaje notatki jako HTML — renderer dostaje czysty tekst
+        sendUpdate({ status: 'available', version: info?.version, notes: toPlainNotes(info?.releaseNotes) });
       });
       autoUpdater.on('download-progress', (p) => sendUpdate({ status: 'downloading', percent: Math.round(p?.percent || 0) }));
       autoUpdater.on('update-not-available', () => sendUpdate({ status: 'idle' }));
