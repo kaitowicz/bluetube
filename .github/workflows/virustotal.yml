@@ -1,0 +1,122 @@
+name: VirusTotal release scan
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag wydania do ręcznego przeskanowania (np. v3.4.3)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: virustotal-release
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Sprawdź sekret VIRUSTOTAL_API_KEY
+        id: secret
+        env:
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          if [ -z "$VIRUSTOTAL_API_KEY" ]; then
+            echo "::notice title=VirusTotal pominięty::Brak sekretu VIRUSTOTAL_API_KEY. Dodaj klucz API VirusTotal w ustawieniach repozytorium (Settings → Secrets and variables → Actions), aby automatycznie skanować instalatory i aktualizować stronę projektu."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Pobierz repozytorium (gałąź main)
+        if: steps.secret.outputs.available == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Ustaw Node.js
+        if: steps.secret.outputs.available == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Ustal tag i pobierz instalator
+        id: release
+        if: steps.secret.outputs.available == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Nieprawidłowy tag wydania: '$RELEASE_TAG'. Oczekiwano formatu vX.Y.Z."
+            exit 1
+          fi
+          mkdir -p release-asset
+          gh release download "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'bluetube-music-Setup-*.exe' \
+            --dir release-asset
+          shopt -s nullglob
+          assets=(release-asset/bluetube-music-Setup-*.exe)
+          if [ "${#assets[@]}" -ne 1 ] || [ ! -f "${assets[0]}" ]; then
+            echo "::error::Nie znaleziono dokładnie jednego instalatora bluetube-music-Setup-*.exe w wydaniu $RELEASE_TAG."
+            exit 1
+          fi
+          asset="${assets[0]}"
+          {
+            echo "asset=$asset"
+            echo "tag=$RELEASE_TAG"
+            echo "version=${RELEASE_TAG#v}"
+            echo "filename=$(basename "$asset")"
+            echo "release_url=https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Wyślij instalator do VirusTotal i poczekaj na wynik
+        if: steps.secret.outputs.available == 'true'
+        env:
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+          ASSET_PATH: ${{ steps.release.outputs.asset }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+          FILE_NAME: ${{ steps.release.outputs.filename }}
+          RELEASE_URL: ${{ steps.release.outputs.release_url }}
+          OUTPUT_PATH: docs/virustotal.json
+        run: node .github/scripts/virustotal-release.mjs
+
+      - name: Zapisz wynik w repozytorium
+        id: commit
+        if: steps.secret.outputs.available == 'true'
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if git ls-files --error-unmatch docs/virustotal.json >/dev/null 2>&1 && git diff --quiet -- docs/virustotal.json; then
+            echo "Plik docs/virustotal.json nie zmienił się."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/virustotal.json
+          git commit -m "VirusTotal: wynik skanu dla ${RELEASE_TAG}"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Zleć przebudowę strony GitHub Pages
+        if: steps.secret.outputs.available == 'true' && steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "Zlecanie przebudowy GitHub Pages..."
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/pages/builds" --jq '.status'

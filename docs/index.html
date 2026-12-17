@@ -249,6 +249,18 @@
     .download-card .button { margin-top: auto; }
     .size { color: var(--blue); font-size: 12px; margin: 8px 0 16px; }
     .notice { color: #ffabab !important; font-size: 13px; }
+    .vt-result {
+      width: 100%; margin-top: 14px; padding-top: 14px;
+      border-top: 1px solid var(--line);
+      display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px;
+      color: var(--muted); font-size: 13px;
+    }
+    .vt-label { color: var(--blue); font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .vt-result strong { font-size: 17px; }
+    .vt-result .vt-clean { color: #7ee2a8; }
+    .vt-result .vt-warn { color: #ffabab; }
+    .vt-result a { color: var(--blue); font-size: 12px; text-decoration: none; }
+    .vt-result a:hover { text-decoration: underline; }
 
     .license {
       display: grid; grid-template-columns: 180px 1fr;
@@ -456,7 +468,12 @@
             <p class="notice">Od wersji 3.0.1 aplikacja aktualizuje się sama. Wersje 1.0.0 i 2.0.0 są wycofane.</p>
             <span class="size">~175 MB · x64</span>
             <a class="button button-primary" href="https://github.com/kaitowicz/bluetube/releases/latest">Pobierz Setup.exe</a>
-            <a href="https://www.virustotal.com/gui/file/f91051ab5bbf2885b80b1a664e05f456f448ee197b9d35c76751185c15137d2b" style="margin-top:12px;color:var(--muted);font-size:12px">Raport skanowania VirusTotal ↗</a>
+            <div class="vt-result" id="vt-result" aria-live="polite">
+              <span class="vt-label">VirusTotal</span>
+              <strong id="vt-score">ładowanie…</strong>
+              <span id="vt-meta">Sprawdzanie wyniku skanu najnowszego instalatora.</span>
+              <a id="vt-link" href="https://github.com/kaitowicz/bluetube/releases/latest" hidden>Raport skanowania VirusTotal ↗</a>
+            </div>
           </article>
           <article class="download-card">
             <span class="kicker">GitHub</span>
@@ -492,5 +509,44 @@
       <span><a href="https://github.com/kaitowicz/bluetube">GitHub</a> · <a href="https://github.com/kaitowicz/bluetube/blob/main/LICENSE">Licencja</a></span>
     </div>
   </footer>
+  <script>
+    (function () {
+      var scoreEl = document.getElementById('vt-score');
+      var metaEl = document.getElementById('vt-meta');
+      var linkEl = document.getElementById('vt-link');
+      if (!scoreEl || !metaEl || !linkEl) return;
+
+      function formatDate(value) {
+        var date = new Date(value);
+        if (Number.isNaN(date.getTime())) return '';
+        return date.toLocaleString('pl-PL', {
+          year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit'
+        });
+      }
+
+      fetch('virustotal.json?ts=' + Date.now(), { cache: 'no-store' })
+        .then(function (response) {
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          return response.json();
+        })
+        .then(function (data) {
+          if (!data || !Number.isFinite(data.detections) || !Number.isFinite(data.total)) {
+            throw new Error('Brak danych');
+          }
+          scoreEl.textContent = data.detections + '/' + data.total;
+          scoreEl.className = data.detections === 0 ? 'vt-clean' : 'vt-warn';
+          metaEl.textContent = 'Wersja ' + data.version + ' · ' + (data.file_name || 'instalator') + ' · skan ' + formatDate(data.scan_date);
+          linkEl.href = data.report_url;
+          linkEl.textContent = 'Raport skanowania VirusTotal (wersja ' + data.version + ') ↗';
+          linkEl.hidden = false;
+        })
+        .catch(function () {
+          scoreEl.textContent = 'brak wyniku';
+          metaEl.textContent = 'Wynik dla najnowszego instalatora pojawi się po zakończeniu skanu VirusTotal.';
+          linkEl.hidden = true;
+        });
+    })();
+  </script>
 </body>
 </html>

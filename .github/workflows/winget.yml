@@ -1,0 +1,61 @@
+name: WinGet release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag wydania do ręcznego zgłoszenia (np. v3.4.3)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winget-release
+  cancel-in-progress: false
+
+jobs:
+  winget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Sprawdź sekret WINGET_TOKEN
+        id: secret
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [ -z "$WINGET_TOKEN" ]; then
+            echo "::notice title=WinGet pominięty::Brak sekretu WINGET_TOKEN. Dodaj klasyczny PAT z uprawnieniem public_repo w ustawieniach repozytorium (Settings → Secrets and variables → Actions), aby automatycznie zgłaszać aktualizacje manifestu kaitowicz.bluetube."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Przygotuj dane wydania
+        id: release
+        if: steps.secret.outputs.available == 'true'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if ! [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Nieprawidłowy tag wydania: '$RELEASE_TAG'. Oczekiwano formatu vX.Y.Z."
+            exit 1
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "notes_url=https://github.com/${GITHUB_REPOSITORY}/releases/tag/${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+
+      # Wymaga scalonego manifestu 3.4.3 (PR #509557), forka kaitowicz/winget-pkgs
+      # oraz klasycznego PAT z uprawnieniami public_repo (zalecane też workflow) w sekrecie WINGET_TOKEN.
+      - name: Zgłoś aktualizację manifestu do winget-pkgs
+        if: steps.secret.outputs.available == 'true'
+        uses: vedantmgoyal2009/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
+        with:
+          identifier: kaitowicz.bluetube
+          installers-regex: '^bluetube-music-Setup-[0-9]+\.[0-9]+\.[0-9]+\.exe$'
+          release-repository: ${{ github.repository }}
+          release-tag: ${{ steps.release.outputs.tag }}
+          release-notes-url: ${{ steps.release.outputs.notes_url }}
+          token: ${{ secrets.WINGET_TOKEN }}
