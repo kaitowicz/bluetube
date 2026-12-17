@@ -7,6 +7,25 @@ const audioB = document.createElement('audio');
 audioB.preload = 'auto';
 window.__audioEls = [audioA, audioB];
 let audio = audioA;
+const PLAYBACK_BITRATE_TIERS = [48, 64, 96, 128, 160, 256];
+let playbackWaitTimer = null;
+// efektywny limit bitrate'u dla odtwarzanego utworu (adaptacja przy buforowaniu)
+let playbackQualityCap = null;
+const getPlaybackMaxAbr = () => {
+  const connection = navigator.connection;
+  if (!connection) return null;
+  if (connection.saveData) return 64;
+  const downlink = Number(connection.downlink);
+  if (Number.isFinite(downlink) && downlink > 0) {
+    if (downlink <= 0.5) return 48;
+    if (downlink <= 1) return 64;
+    if (downlink <= 2) return 96;
+    if (downlink <= 4) return 128;
+    if (downlink <= 8) return 160;
+    return 256;
+  }
+  return ({ 'slow-2g': 48, '2g': 64, '3g': 96, '4g': 160 })[connection.effectiveType] ?? null;
+};
 // equalizer żyje w osobnym module (renderer/lib/equalizer.js)
 EQManager.init(() => [audioA, audioB]);
 const hasMediaSession = 'mediaSession' in navigator;
@@ -160,6 +179,15 @@ function addToQueue(item) {
   if (!item?.videoId) return;
   if (state.queue.some((t) => t.videoId === item.videoId)) { toast(t('alreadyInQueue')); return; }
   state.queue.push(item);
+  renderQueue();
+  toast(t('addedToQueue', { title: item.title || t('track') }));
+}
+
+function playNext(item) {
+  if (!item?.videoId) return;
+  if (state.queue.some((t) => t.videoId === item.videoId)) { toast(t('alreadyInQueue')); return; }
+  const insertAt = state.index >= 0 ? state.index + 1 : 0;
+  state.queue.splice(insertAt, 0, item);
   renderQueue();
   toast(t('addedToQueue', { title: item.title || t('track') }));
 }
@@ -1021,9 +1049,12 @@ async function openItem(item) {
   if (!item.videoId) navPush({ kind: 'item', item }); // tylko elementy zmieniające stronę (playlisty, artyści)
   try {
     if (item.videoId) {
-      const next = await ytmusic.upNext(item.videoId);
-      const queue = next.tracks?.length ? next.tracks : [item];
-      if (next.lyricsId || next.relatedId) {
+      // Gdy „up next” nie odpowie na czas, i tak odtwarzamy kliknięty utwór
+      // zamiast blokować odtwarzanie błędem timeoutu.
+      let next = null;
+      try { next = await ytmusic.upNext(item.videoId); } catch (_) { next = null; }
+      const queue = next?.tracks?.length ? next.tracks : [item];
+      if (next?.lyricsId || next?.relatedId) {
         infoCache[item.videoId] = { at: Date.now(), v: { lyricsId: next.lyricsId, relatedId: next.relatedId } };
       }
       playQueue(queue, 0);
@@ -1201,6 +1232,8 @@ function showSwitchUI(prev, cur) {
   xfadeBar.classList.remove('hidden');
 }
 
+const isLocalUrl = (u) => /^file:/i.test(String(u || ''));
+
 async function loadCurrent() {
   const item = state.queue[state.index];
   if (!item) return;
@@ -1209,6 +1242,7 @@ async function loadCurrent() {
   pendingLoads++;
   const seq = ++loadSeq;
   const prevItem = state.current;
+  if (prevItem !== item) playbackQualityCap = null;
   state.current = item;
   // pokazujemy od razu — strumień z cache/API wraca szybciej niż stary timer 40 ms,
   // a wcześniej clearTimeout w ścieżce sukcesu kasował nakładkę i nigdy się nie pokazywała
@@ -1218,12 +1252,14 @@ async function loadCurrent() {
     let url = item.localUrl;
     // URL streamu przetrzymany w localStorage — pomija wolne wywołanie yt-dpła
     // przy szybkim restarcie aplikacji (sprawdzamy parametr expire w linku)
-    if (!url && lastStreamUrl?.videoId === item.videoId && streamUrlFresh(lastStreamUrl.url)) {
+    const maxAbr = item.videoId ? (playbackQualityCap ?? getPlaybackMaxAbr()) : null;
+    if (!url && lastStreamUrl?.videoId === item.videoId && (lastStreamUrl.maxAbr ?? null) === maxAbr && streamUrlFresh(lastStreamUrl.url)) {
       url = lastStreamUrl.url;
     }
     if (!url) {
-      url = await ytmusic.stream(item.videoId);
-      lastStreamUrl = item.videoId ? { videoId: item.videoId, url } : null;
+      url = await ytmusic.stream(item.videoId, maxAbr);
+      // lokalny plik nie ma "expire" — nie zapamiętujemy go jako linku streamu
+      lastStreamUrl = item.videoId && !isLocalUrl(url) ? { videoId: item.videoId, url, maxAbr } : null;
     }
     if (seq !== loadSeq) return;
     const prevEl = audio;
@@ -1244,7 +1280,7 @@ async function loadCurrent() {
     hideSwitchUI(seq);
     // watchdog: element twierdzi, że gra, ale nie leci ani sekunda (np. adres
     // bez ważnego tokenu). Wtedy czyścimy adres i próbujemy jeszcze raz.
-    if (item.videoId && !item.localUrl) {
+    if (item.videoId && !item.localUrl && !isLocalUrl(url)) {
       const startedAt = nextEl.currentTime;
       setTimeout(() => {
         if (seq !== loadSeq || audio !== nextEl) return;
@@ -1319,9 +1355,53 @@ function prefetchNext() {
       else break;
     }
     const id = state.queue[ni]?.videoId;
-    if (id) ytmusic.streamPrefetch(id).catch(() => {});
+    if (id) ytmusic.streamPrefetch(id, getPlaybackMaxAbr()).catch(() => {});
   }
 }
+
+async function switchCurrentQuality(maxAbr) {
+  const item = state.current;
+  if (!item?.videoId || item.localUrl || isLocalUrl(audio.src) || audio.paused) return;
+  const load = loadSeq;
+  const url = await ytmusic.stream(item.videoId, maxAbr);
+  if (load !== loadSeq || state.current !== item || audio.paused) return;
+  // Zapamiętaj wybraną jakość dla tego utworu — loadCurrent musi użyć tego
+  // samego limitu, inaczej nadpisałby go jakością z navigator.connection
+  // i obniżenie przy buforowaniu wracało do najwyższego bitrate'u.
+  playbackQualityCap = maxAbr;
+  lastStreamUrl = isLocalUrl(url) ? null : { videoId: item.videoId, url, maxAbr };
+  pendingSeek = audio.currentTime;
+  await loadCurrent();
+}
+
+let playbackQualityTimer = null;
+let playbackQualityRequest = 0;
+const schedulePlaybackQualityUpdate = () => {
+  if (!navigator.connection?.addEventListener) return;
+  clearTimeout(playbackQualityTimer);
+  const request = ++playbackQualityRequest;
+  const update = async () => {
+    if (request !== playbackQualityRequest) return;
+    if (pendingLoads) {
+      playbackQualityTimer = setTimeout(update, 500);
+      return;
+    }
+    const item = state.current;
+    if (!item?.videoId || item.localUrl || isLocalUrl(audio.src) || audio.paused) return;
+    const maxAbr = getPlaybackMaxAbr();
+    if (lastStreamUrl?.videoId === item.videoId && (lastStreamUrl?.maxAbr ?? null) === maxAbr) return;
+    try {
+      await switchCurrentQuality(maxAbr);
+    } catch (error) {
+      console.warn('[playback-quality]', error?.message || error);
+    }
+  };
+  playbackQualityTimer = setTimeout(update, 1200);
+};
+navigator.connection?.addEventListener?.('change', () => {
+  playbackQualityCap = null;
+  schedulePlaybackQualityUpdate();
+});
 
 function updatePlayIcon() {
   $('#playBtn').textContent = audio.paused ? '▶' : '❚❚';
@@ -1439,8 +1519,29 @@ function wireAudioEvents(el) {
     if (e.target === audio) { syncDiscord(); syncNowPlaying(); syncMini(); }
   });
   el.addEventListener('seeked', () => { if (el === audio) { syncDiscord(); syncNowPlaying(); syncMini(); } });
-  el.addEventListener('waiting', () => document.querySelector('.player').classList.add('loading'));
-  el.addEventListener('playing', () => document.querySelector('.player').classList.remove('loading'));
+  el.addEventListener('waiting', (e) => {
+    document.querySelector('.player').classList.add('loading');
+    if (e.target !== audio) return;
+    clearTimeout(playbackWaitTimer);
+    const downgrade = () => {
+      if (e.target !== audio || audio.paused) return;
+      if (pendingLoads) {
+        playbackWaitTimer = setTimeout(downgrade, 500);
+        return;
+      }
+      const currentAbr = lastStreamUrl?.maxAbr ?? getPlaybackMaxAbr() ?? 256;
+      const maxAbr = [...PLAYBACK_BITRATE_TIERS].reverse().find((tier) => tier < currentAbr);
+      if (maxAbr === undefined) return;
+      switchCurrentQuality(maxAbr).catch((error) => {
+        console.warn('[playback-quality]', error?.message || error);
+      });
+    };
+    playbackWaitTimer = setTimeout(downgrade, 3500);
+  });
+  el.addEventListener('playing', (e) => {
+    if (e.target === audio) clearTimeout(playbackWaitTimer);
+    document.querySelector('.player').classList.remove('loading');
+  });
   el.addEventListener('error', (e) => {
     if (e.target !== audio) return;
     document.querySelector('.player').classList.remove('loading');
@@ -1884,9 +1985,36 @@ function openTrackMenu(item, x, y, anchor, plCtx = null, includeRatings = true) 
   ctxMenu = document.createElement('div');
   ctxMenu.className = 'ctx-menu';
 
+  const head = document.createElement('div');
+  head.className = 'ctx-head';
+  const art = document.createElement('img');
+  art.className = 'ctx-head-art';
+  const artUrl = thumb(item);
+  art.style.display = artUrl ? '' : 'none';
+  art.src = artUrl;
+  art.alt = '';
+  const copy = document.createElement('div');
+  copy.className = 'ctx-head-copy';
+  const title = document.createElement('div');
+  title.className = 'ctx-head-title';
+  title.textContent = item.title || t('track');
+  const artist = document.createElement('div');
+  artist.className = 'ctx-head-artist';
+  artist.textContent = artistOf(item);
+  copy.append(title, artist);
+  head.append(art, copy);
+  ctxMenu.append(head);
+
+  const divider = () => {
+    const el = document.createElement('div');
+    el.className = 'ctx-divider';
+    return el;
+  };
+
   const mk = (icon, key, fn) => {
     const b = document.createElement('button');
     b.className = 'ctx-item';
+    b.type = 'button';
     b.innerHTML = `<span class="ctx-ic">${icon}</span><span>${safe(t(key))}</span>`;
     b.onclick = () => { closeCtxMenu(); fn(); };
     return b;
@@ -1896,6 +2024,10 @@ function openTrackMenu(item, x, y, anchor, plCtx = null, includeRatings = true) 
     ctxMenu.append(
       mk('↑', 'like', () => rateTrack(item, item.liked ? 'INDIFFERENT' : 'LIKE')),
       mk('↓', 'dislike', () => rateTrack(item, item.disliked ? 'INDIFFERENT' : 'DISLIKE')),
+      divider(),
+      mk('▶', 'playNext', () => playNext(item)),
+      mk('＋', 'addToQueue', () => addToQueue(item)),
+      divider(),
     );
   }
   ctxMenu.append(
@@ -1907,6 +2039,7 @@ function openTrackMenu(item, x, y, anchor, plCtx = null, includeRatings = true) 
   );
   // kontekst playlisty — tylko własne playlisty z setVideoId da się edytować
   if (plCtx?.playlistId && item.setVideoId) {
+    ctxMenu.append(divider());
     ctxMenu.append(mk('−', 'removeFromPlaylist', () => removeFromPlaylist(plCtx.playlistId, item)));
   }
   document.body.appendChild(ctxMenu);
@@ -2616,10 +2749,13 @@ function bindWidgetEditor() {
 bindWidgetEditor();
 
 ytmusic.onAccountReady?.((account) => {
+  const wasWaiting = loginWaiting;
   loginWaiting = false;
-  cacheClearAll();
+  if (!account) { setAccount(null); return; }
+  // cache i powrót na Home tylko po świeżym logowaniu; ciche odświeżenie
+  // konta w tle nie może kasować cache zakładek ani przeskakiwać widoku.
+  if (wasWaiting) { cacheClearAll(); view('home'); }
   setAccount(account);
-  view('home');
 });
 
 // okno logowania Google — pokazujemy „Logowanie…" zamiast Gość/Zaloguj,

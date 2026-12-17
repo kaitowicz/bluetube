@@ -340,7 +340,7 @@ app.whenReady().then(async () => {
 
   // Auto-update: tylko w zbudowanej aplikacji — updater czyta latest.yml
   // z GitHub Releases (publish config w package.json) i porównuje z package.json version.
-  if (app.isPackaged) {
+  if (app.isPackaged && fs.existsSync(path.join(process.resourcesPath || '', 'app-update.yml'))) {
     try {
       const { autoUpdater } = require('electron-updater');
       autoUpdater.autoDownload = false; // pobieranie dopiero po kliknięciu w modalu

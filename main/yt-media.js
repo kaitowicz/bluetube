@@ -30,14 +30,14 @@ const findBin = (name) => BIN_DIRS.map((d) => path.join(d, name)).find((p) => { 
 const polishStreamError = (text) => {
   const msg = String(text || '');
   if (!msg) return 'Nie udało się pobrać strumienia audio.';
+  if (/format is not available|Requested format/i.test(msg)) {
+    return 'Brak dostępnego formatu audio dla tego utworu.';
+  }
   if (/This video is unavailable|Video unavailable|not available/i.test(msg)) {
     return 'Ten utwór jest niedostępny (usunięty, prywatny lub zablokowany w Twoim kraju).';
   }
   if (/Sign in to confirm|not a bot|confirm your age|age-restricted/i.test(msg)) {
     return 'YouTube wymaga zalogowania. Zaloguj się ponownie i spróbuj jeszcze raz.';
-  }
-  if (/format is not available|Requested format/i.test(msg)) {
-    return 'Brak dostępnego formatu audio dla tego utworu.';
   }
   if (/timed? ?out|ETIMEDOUT|ESOCKETTIMEDOUT|killed/i.test(msg)) {
     return 'YouTube nie odpowiedział na czas. Spróbuj ponownie.';
@@ -63,15 +63,38 @@ const ytdlpErrorText = (err) => {
   return String(err?.message || err).replace(/^Command failed:.*$/s, 'yt-dlp zakończył się błędem');
 };
 
-const pickAudioUrl = (song) => {
+const AUDIO_BITRATE_CAPS = [48, 64, 96, 128, 160, 256];
+// YouTube podaje realne bitrate'y lekko ponad progi (np. 130 kb/s dla pary 128),
+// więc próg dostaje 10% zapasu — inaczej wybór jakości przeskakiwał o tier w górę.
+const BITRATE_TOLERANCE = 1.1;
+const formatBitrate = (f) => Number(f.bitrate || f.averageBitrate || 0);
+
+const pickAudioUrl = (song, maxAbr = null) => {
   const sd = song?.streamingData || song?.playerResponse?.streamingData || {};
   const formats = [...(sd.adaptiveFormats || []), ...(sd.formats || [])].filter((f) => f && f.url && !f.signatureCipher);
   const audio = formats.filter((f) => !f.mimeType || /^audio/i.test(f.mimeType));
   const list = audio.length ? audio : formats;
   if (!list.length) return '';
-  list.sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
+  if (maxAbr !== null) {
+    const sorted = [...list].sort((a, b) => formatBitrate(a) - formatBitrate(b));
+    const cap = maxAbr * 1000 * BITRATE_TOLERANCE;
+    const capped = sorted.filter((f) => formatBitrate(f) <= cap);
+    return (capped[capped.length - 1] || sorted[0]).url || '';
+  }
+  list.sort((a, b) => formatBitrate(b) - formatBitrate(a));
   const m4a = list.find((f) => /m4a|mp4/i.test(f.mimeType || ''));
   return (m4a || list[0]).url || '';
+};
+
+const normalizeAudioBitrate = (value) => {
+  const bitrate = Number(value);
+  return AUDIO_BITRATE_CAPS.includes(bitrate) ? bitrate : null;
+};
+const audioFormatSelector = (maxAbr) => {
+  if (maxAbr === null) return 'bestaudio/best';
+  const caps = [maxAbr, ...AUDIO_BITRATE_CAPS.filter((cap) => cap > maxAbr)];
+  const allowed = (cap) => Math.round(cap * BITRATE_TOLERANCE * 10) / 10;
+  return `${caps.map((cap) => `bestaudio[abr<=${allowed(cap)}]`).join('/')}/bestaudio/best`;
 };
 
 const parseDownloadName = (file) => {
@@ -169,8 +192,8 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
     '--no-playlist',
     '--no-warnings',
     // krótki socket-timeout: zawieszony request kończy się błędem, a nie wisi do timeoutu procesu
-    '--socket-timeout', '15',
-    '--retries', '2',
+    '--socket-timeout', '10',
+    '--retries', '1',
   ];
 
   const runYtDlp = (args, videoId, extraArgs = [], useCookies = true) => new Promise((resolve, reject) => {
@@ -208,20 +231,23 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
   const streamCache = new Map();
   const inflight = new Map();
   const failures = new Map(); // videoId -> { at, error }
-  const streamCacheFresh = (videoId) => {
-    const e = streamCache.get(videoId);
+  const streamKey = (videoId, maxAbr) => `${videoId}|${maxAbr ?? 'best'}`;
+  const streamCacheFresh = (videoId, maxAbr) => {
+    const key = streamKey(videoId, maxAbr);
+    const e = streamCache.get(key);
     if (!e) return null;
     const expMs = e.exp ? e.exp * 1000 : e.at + STREAM_TTL_MS;
-    if (Date.now() > expMs - 60000) { streamCache.delete(videoId); return null; }
-    streamCache.delete(videoId);
-    streamCache.set(videoId, e); // odświeżenie pozycji (LRU)
+    if (Date.now() > expMs - 60000) { streamCache.delete(key); return null; }
+    streamCache.delete(key);
+    streamCache.set(key, e); // odświeżenie pozycji (LRU)
     return e.url;
   };
-  const cacheStream = (videoId, url) => {
+  const cacheStream = (videoId, maxAbr, url) => {
     let exp = 0;
     try { exp = Number(new URL(url).searchParams.get('expire')) || 0; } catch (_) {}
-    streamCache.delete(videoId);
-    streamCache.set(videoId, { url, at: Date.now(), exp });
+    const key = streamKey(videoId, maxAbr);
+    streamCache.delete(key);
+    streamCache.set(key, { url, at: Date.now(), exp });
     while (streamCache.size > STREAM_CACHE_MAX) streamCache.delete(streamCache.keys().next().value);
   };
 
@@ -240,12 +266,12 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
     }
   };
 
-  const streamViaApi = async (videoId) => {
+  const streamViaApi = async (videoId, maxAbr) => {
     if (!getClient) return '';
     try {
       const client = await getClient();
       const song = await client.getSong(videoId);
-      const url = pickAudioUrl(song);
+      const url = pickAudioUrl(song, maxAbr);
       if (!url) return '';
       return (await isPlayableUrl(url)) ? url : '';
     } catch (_) {
@@ -253,13 +279,13 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
     }
   };
 
-  const streamViaYtDlp = async (videoId, extraArgs, useCookies, timeoutMs) => {
+  const streamViaYtDlp = async (videoId, maxAbr, extraArgs, useCookies, timeoutMs) => {
     const watchUrl = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
     const { cmd, prefix } = ytdlpBase();
     const cookieAuth = useCookies ? cookieArgs() : null;
     const rt = resolveJsRuntime();
     try {
-      const { stdout } = await execFileAsync(cmd, [...prefix, ...extraArgs, ...baseArgs(), ...(cookieAuth?.args || []), '-g', '-f', 'bestaudio[ext=m4a]/bestaudio/best', watchUrl], {
+      const { stdout } = await execFileAsync(cmd, [...prefix, ...extraArgs, ...baseArgs(), ...(cookieAuth?.args || []), '-g', '-f', audioFormatSelector(maxAbr), watchUrl], {
         timeout: timeoutMs,
         maxBuffer: 1024 * 1024,
         windowsHide: true,
@@ -277,57 +303,77 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
 
   // kolejność: najszybsze i najpewniejsze źródło najpierw; każda próba ma własny timeout
   const STREAM_ATTEMPTS = [
-    { extra: [], cookies: true, timeoutMs: 75000 },
-    { extra: ['--extractor-args', 'youtube:player_client=tv,web_safari,web'], cookies: true, timeoutMs: 45000 },
-    { extra: [], cookies: false, timeoutMs: 35000 },
-    { extra: ['--extractor-args', 'youtube:player_client=android'], cookies: true, timeoutMs: 35000 },
+    { extra: [], cookies: true, timeoutMs: 30000 },
+    { extra: ['--extractor-args', 'youtube:player_client=tv,web_safari,web'], cookies: true, timeoutMs: 20000 },
+    { extra: [], cookies: false, timeoutMs: 20000 },
+    { extra: ['--extractor-args', 'youtube:player_client=android'], cookies: true, timeoutMs: 20000 },
   ];
 
-  const resolveStreamUrl = async (videoId) => {
+  const resolveStreamUrl = async (videoId, requestedAbr = null) => {
     if (!VIDEO_ID_RE.test(String(videoId || ''))) throw new Error('Nieprawidłowy identyfikator utworu.');
-    const cached = streamCacheFresh(videoId);
+    // pobrany utwór gra od razu z dysku — zero sieci, jak w zwykłym YT Music
+    const local = lookupLocalFile(videoId);
+    if (local) return local.url;
+    const maxAbr = normalizeAudioBitrate(requestedAbr);
+    const key = streamKey(videoId, maxAbr);
+    const cached = streamCacheFresh(videoId, maxAbr);
     if (cached) return cached;
 
-    const failed = failures.get(videoId);
+    const failed = failures.get(key);
     if (failed && Date.now() - failed.at < FAIL_COOLDOWN_MS) throw new Error(failed.error);
 
-    if (inflight.has(videoId)) return inflight.get(videoId);
+    if (inflight.has(key)) return inflight.get(key);
 
     const task = (async () => {
       // 1) yt-dlp — po naprawie runtime'u JS to najpewniejsze źródło audio,
       //    a prefetch i tak pobiera adres zanim utwór się zacznie
       const errors = [];
-      for (const attempt of STREAM_ATTEMPTS) {
+      let apiTried = false;
+      const tryApi = async () => {
+        apiTried = true;
+        const apiUrl = await streamViaApi(videoId, maxAbr);
+        if (apiUrl) { cacheStream(videoId, maxAbr, apiUrl); failures.delete(key); }
+        return apiUrl;
+      };
+      for (let i = 0; i < STREAM_ATTEMPTS.length; i++) {
+        const attempt = STREAM_ATTEMPTS[i];
         try {
-          const url = await streamViaYtDlp(videoId, attempt.extra, attempt.cookies, attempt.timeoutMs);
-          cacheStream(videoId, url);
-          failures.delete(videoId);
+          const url = await streamViaYtDlp(videoId, maxAbr, attempt.extra, attempt.cookies, attempt.timeoutMs);
+          cacheStream(videoId, maxAbr, url);
+          failures.delete(key);
           return url;
         } catch (err) {
           errors.push(err);
-          if (err?.message && /format is not available|Requested format/i.test(err.message)) continue;
+          // po pierwszej porażce yt-dlpa od razu sprawdzamy szybkie API,
+          // zamiast kazać użytkownikowi czekać na wszystkie kolejne próby
+          if (i === 0) {
+            const apiUrl = await tryApi();
+            if (apiUrl) return apiUrl;
+          }
         }
       }
 
       // 2) ostatnia szansa: adres z API YT Music (sprawdzony jednym żądaniem)
-      const apiUrl = await streamViaApi(videoId);
-      if (apiUrl) { cacheStream(videoId, apiUrl); failures.delete(videoId); return apiUrl; }
+      if (!apiTried) {
+        const apiUrl = await tryApi();
+        if (apiUrl) return apiUrl;
+      }
       // komunikat: pierwszy błąd jest zwykle najbliższy prawdy, ale format-error słabszy
       const isFormat = (e) => /format is not available|Requested format|Brak dostępnego formatu/i.test(e?.message || '');
       const best = errors.find((e) => !isFormat(e)) || errors[0] || new Error('yt-dlp nie zwrócił adresu audio');
       const message = polishStreamError(best.message);
-      failures.set(videoId, { at: Date.now(), error: message });
+      failures.set(key, { at: Date.now(), error: message });
       if (failures.size > 200) failures.delete(failures.keys().next().value);
       const wrapped = new Error(message);
       wrapped.cause = best;
       throw wrapped;
     })();
 
-    inflight.set(videoId, task);
+    inflight.set(key, task);
     try {
       return await task;
     } finally {
-      inflight.delete(videoId);
+      inflight.delete(key);
     }
   };
 
@@ -347,6 +393,55 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
   };
 
   const downloadsDir = () => path.join(app.getPath('music'), 'bluetube');
+
+  /* ---------- indeks pobranych utworów: videoId -> plik (O(1)) ---------- */
+  let localIndex = null; // Map<videoId, ścieżka>
+  let localWatch = null;
+  let localWatchTimer = null;
+  const rebuildLocalIndex = () => {
+    const map = new Map();
+    const dir = downloadsDir();
+    try {
+      for (const f of fs.readdirSync(dir)) {
+        if (!/\.mp3$/i.test(f)) continue;
+        const { videoId } = parseDownloadName(f);
+        if (VIDEO_ID_RE.test(videoId)) map.set(videoId, path.join(dir, f));
+      }
+    } catch (_) {}
+    localIndex = map;
+    return map;
+  };
+  const closeLocalWatch = () => {
+    clearTimeout(localWatchTimer);
+    localWatchTimer = null;
+    if (localWatch) { try { localWatch.close(); } catch (_) {} localWatch = null; }
+  };
+  // folder może się zmienić z zewnątrz — watch przebudowuje indeks po zmianie
+  const ensureLocalWatch = () => {
+    if (localIndex === null) rebuildLocalIndex();
+    if (localWatch) return;
+    const dir = downloadsDir();
+    if (!fs.existsSync(dir)) return;
+    try {
+      localWatch = fs.watch(dir, () => {
+        clearTimeout(localWatchTimer);
+        localWatchTimer = setTimeout(() => { try { rebuildLocalIndex(); } catch (_) {} }, 150);
+      });
+      localWatch.on('error', closeLocalWatch);
+    } catch (_) { localWatch = null; }
+  };
+  const lookupLocalFile = (videoId) => {
+    const id = String(videoId || '');
+    if (!VIDEO_ID_RE.test(id)) return null;
+    ensureLocalWatch();
+    let map = localIndex || rebuildLocalIndex();
+    let file = map.get(id);
+    if (file && !isFile(file)) {
+      map = rebuildLocalIndex(); // plik zniknął poza aplikacją
+      file = map.get(id);
+    }
+    return file ? { file, url: pathToFileURL(file).href } : null;
+  };
 
   const isAllowedThumbUrl = (raw) => {
     try {
@@ -379,7 +474,7 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
       }
       const url = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
       // 1) surowe audio do katalogu temp — stamtąd nie zostaje nic w Music
-      const dlArgs = ['--newline', '-f', 'bestaudio[ext=m4a]/bestaudio/best', '-o', path.join(tmpDir, 'audio.%(ext)s'), url];
+      const dlArgs = ['--newline', '-f', 'bestaudio/best', '-o', path.join(tmpDir, 'audio.%(ext)s'), url];
       const isFormatError = (e) => /format is not available|Brak dostępnego formatu/i.test(e?.message || '');
       try {
         await runYtDlp(dlArgs, videoId);
@@ -433,6 +528,7 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
       } else {
         throw new Error('Brak ffmpeg — nie można przekonwertować na MP3');
       }
+      if (!exportMode) { rebuildLocalIndex(); ensureLocalWatch(); }
       getMainWindow()?.webContents.send('yt:dl-progress', { videoId, pct: 100 });
       return { ok: true, path: outFile };
     } finally {
@@ -456,19 +552,20 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
   };
 
   const registerIpc = (ipcMain) => {
-    ipcMain.handle('yt:stream', async (_e, videoId) => {
+    ipcMain.handle('yt:stream', async (_e, videoId, maxAbr) => {
       try {
-        return await resolveStreamUrl(videoId);
+        return await resolveStreamUrl(videoId, maxAbr);
       } catch (error) {
         const msg = String(error?.message || error);
         throw new Error(msg.startsWith('Nie udało się') || msg.startsWith('Nieprawidłowy') ? msg : `Nie udało się pobrać strumienia audio: ${msg}`);
       }
     });
 
-    ipcMain.handle('yt:stream-prefetch', async (_e, videoId) => {
+    ipcMain.handle('yt:stream-prefetch', async (_e, videoId, maxAbr) => {
       try {
-        if (!videoId || streamCacheFresh(videoId)) return true;
-        await resolveStreamUrl(videoId);
+        const quality = normalizeAudioBitrate(maxAbr);
+        if (!videoId || streamCacheFresh(videoId, quality)) return true;
+        await resolveStreamUrl(videoId, quality);
         return true;
       } catch (error) {
         console.warn('[yt:stream-prefetch]', videoId, error?.message || error);
@@ -480,8 +577,8 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
     // próbie pobieramy nowy (np. przez yt-dlp)
     ipcMain.handle('yt:stream-invalidate', (_e, videoId) => {
       const id = String(videoId || '');
-      streamCache.delete(id);
-      failures.delete(id);
+      for (const key of streamCache.keys()) if (key.startsWith(`${id}|`)) streamCache.delete(key);
+      for (const key of failures.keys()) if (key.startsWith(`${id}|`)) failures.delete(key);
       return true;
     });
 
@@ -499,7 +596,7 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
       const dir = path.resolve(downloadsDir());
       const fp = path.resolve(String(file || ''));
       if (!fp.startsWith(dir + path.sep) || !fs.existsSync(fp)) throw new Error('Nieprawidłowa ścieżka');
-      return shell.trashItem(fp).then(() => true);
+      return shell.trashItem(fp).then(() => { rebuildLocalIndex(); return true; });
     });
 
     ipcMain.handle('yt:downloads-open', () => {
@@ -514,8 +611,8 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
     resolveStreamUrl,
     listDownloads,
     dropCookieCache,
-    cleanup: () => { dropCookieCache(); },
-    stats: () => ({ streams: streamCache.size, inflight: inflight.size, failures: failures.size, jsRuntime: resolveJsRuntime()?.path || null }),
+    cleanup: () => { dropCookieCache(); closeLocalWatch(); },
+    stats: () => ({ streams: streamCache.size, inflight: inflight.size, failures: failures.size, jsRuntime: resolveJsRuntime()?.path || null, local: localIndex ? localIndex.size : 0 }),
   };
 };
 

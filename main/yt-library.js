@@ -7,6 +7,7 @@ const path = require('path');
 const VIDEO_ID_RE = /^[\w-]{11}$/;
 const SEARCH_FILTERS = new Set(['songs', 'videos', 'albums', 'artists', 'playlists', 'community_playlists', 'featured_playlists', 'profiles', 'podcasts', 'episodes']);
 const WATCH_CACHE_TTL_MS = 30000;
+const WATCH_TIMEOUT_MS = 10000;
 const TRACK_PLAY_DEDUPE_MS = 30000;
 
 const isVideoId = (v) => typeof v === 'string' && VIDEO_ID_RE.test(v);
@@ -61,9 +62,14 @@ module.exports = function createLibrary({ app, dialog, fs: fsDep, path: pathDep,
 
   const safeCall = async (fn) => {
     try { return await fn(); } catch (error) {
-      throw new Error(error?.message || 'Nie udało się pobrać danych z YouTube Music.');
+      const raw = String(error?.message || '');
+      if (/timed? ?out|abort/i.test(raw) && !raw.startsWith('Nie udało')) {
+        throw new Error('YouTube Music nie odpowiedział na czas. Spróbuj ponownie.');
+      }
+      throw new Error(raw || 'Nie udało się pobrać danych z YouTube Music.');
     }
   };
+  const isTimeoutError = (error) => /timed? ?out|abort/i.test(String(error?.message || error || ''));
 
   /* ---------- czasy utworów (cache + single-flight) ---------- */
   const trackDurationCache = new Map();
@@ -96,7 +102,16 @@ module.exports = function createLibrary({ app, dialog, fs: fsDep, path: pathDep,
     const key = `${videoId}|${options.radio ? 'radio' : 'up'}`;
     const hit = watchCache.get(key);
     if (hit && Date.now() - hit.at < WATCH_CACHE_TTL_MS) return Promise.resolve(hit.p);
-    const p = safeCall(async () => (await client()).getWatchPlaylist({ videoId, ...options }));
+    const p = safeCall(async () => {
+      const yt = await client();
+      const request = () => yt.getWatchPlaylist({ videoId, ...options, signal: AbortSignal.timeout(WATCH_TIMEOUT_MS) });
+      try {
+        return await request();
+      } catch (error) {
+        if (!isTimeoutError(error)) throw error;
+        return await request();
+      }
+    });
     watchCache.set(key, { at: Date.now(), p });
     while (watchCache.size > 40) watchCache.delete(watchCache.keys().next().value);
     p.catch(() => watchCache.delete(key));
