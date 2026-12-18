@@ -11,5 +11,6 @@ promocja.txt
 mod-packs/
 .gitignore
 .freebuff/
+tools/
 tools/.shotstmp/
 mods-screenshots/

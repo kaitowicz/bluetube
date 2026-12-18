@@ -20,6 +20,8 @@ module.exports = function createOverlay({ app, BrowserWindow, screen, globalShor
   let state = null;
   let opts = { enabled: false, opacity: 90, position: 'top-right' };
   let userHidden = false;
+  let mainActive = true;
+  let preview = false;
   let shortcut = '';
   let shortcutOk = false;
   let ipcRegistered = false;
@@ -49,10 +51,12 @@ module.exports = function createOverlay({ app, BrowserWindow, screen, globalShor
 
   const pushState = () => {
     if (!win || win.isDestroyed()) return;
-    try { win.webContents.send('overlay:state', state || { clear: true }); } catch (_) {}
+    // Krycie idzie do renderera (CSS opacity) — setOpacity na przezroczystym oknie
+    // w Windows psuje rysowanie i okno staje się niewidoczne.
+    try { win.webContents.send('overlay:state', { ...(state || { clear: true }), opacity: clampOpacity(opts.opacity) }); } catch (_) {}
   };
 
-  const shouldShow = () => IS_WINDOWS && opts.enabled && !userHidden && !!state && !!(state.title || state.artist);
+  const shouldShow = () => IS_WINDOWS && opts.enabled && !userHidden && (!mainActive || preview) && !!state && !!(state.title || state.artist);
 
   const applyVisibility = () => {
     if (!win || win.isDestroyed()) return;
@@ -60,7 +64,6 @@ module.exports = function createOverlay({ app, BrowserWindow, screen, globalShor
       if (win.isVisible()) { try { win.hide(); } catch (_) {} }
       return;
     }
-    try { win.setOpacity(clampOpacity(opts.opacity)); } catch (_) {}
     const b = positionBounds();
     const posKey = `${b.x},${b.y}`;
     if (posKey !== lastPosKey) {
@@ -142,11 +145,39 @@ module.exports = function createOverlay({ app, BrowserWindow, screen, globalShor
     applyVisibility();
   };
 
+  // okno bluetube na wierzchu / zminimalizowane — nakładka się chowa
+  const setMainActive = (active) => {
+    const next = !!active;
+    if (next === mainActive) return;
+    mainActive = next;
+    applyVisibility();
+  };
+
+  // podglad na zywo podczas regulacji krycia w Ustawieniach — pokazuje nakladke
+  // nawet gdy okno bluetube ma fokus; po zwolnieniu suwaka / zamknieciu Ustawien wraca normalne chowanie
+  const setPreview = (active) => {
+    const next = !!active;
+    if (next === preview) return;
+    preview = next;
+    applyVisibility();
+  };
+
   const unregisterShortcut = () => {
     if (shortcut && globalShortcut) {
       try { if (globalShortcut.isRegistered(shortcut)) globalShortcut.unregister(shortcut); } catch (_) {}
     }
     shortcutOk = false;
+  };
+
+  // tryb nagrywania skrotu w Ustawieniach — zdejmij globalny skrot na czas nagrywania,
+  // zeby Electron/Windows nie zjadal wlasnie wciskanej kombinacji
+  const setRecording = (active) => {
+    if (!IS_WINDOWS || !globalShortcut) return;
+    if (active) {
+      unregisterShortcut();
+    } else if (shortcut && !shortcutOk) {
+      setShortcut(shortcut);
+    }
   };
 
   const setShortcut = (accel) => {
@@ -180,6 +211,8 @@ module.exports = function createOverlay({ app, BrowserWindow, screen, globalShor
     if (ipcRegistered || !ipcMain) return;
     ipcRegistered = true;
     ipcMain.on('overlay:state', (_e, data) => update(data));
+    ipcMain.on('overlay:set-preview', (_e, on) => setPreview(on));
+    ipcMain.on('overlay:set-recording', (_e, on) => setRecording(on));
     ipcMain.handle('overlay:set-shortcut', (_e, accel) => setShortcut(accel));
     ipcMain.handle('overlay:get-status', () => status());
   };
@@ -196,7 +229,7 @@ module.exports = function createOverlay({ app, BrowserWindow, screen, globalShor
   void app;
   void DEFAULT_SHORTCUT;
 
-  return { registerIpc, update, setShortcut, status, cleanup };
+  return { registerIpc, update, setShortcut, setMainActive, setPreview, setRecording, status, cleanup };
 };
 
 module.exports.IS_WINDOWS = IS_WINDOWS;

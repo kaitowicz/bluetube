@@ -75,6 +75,8 @@ contextBridge.exposeInMainWorld('ytmusic', {
   },
   overlay: {
     update: (state) => ipcRenderer.send('overlay:state', state),
+    setPreview: (on) => ipcRenderer.send('overlay:set-preview', !!on),
+    setRecording: (on) => ipcRenderer.send('overlay:set-recording', !!on),
     setShortcut: (accel) => ipcRenderer.invoke('overlay:set-shortcut', accel),
     getStatus: () => ipcRenderer.invoke('overlay:get-status'),
   },

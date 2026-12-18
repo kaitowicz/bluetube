@@ -911,6 +911,11 @@ textarea.set-input{resize:vertical;min-height:70px;font-family:inherit;line-heig
 .set-row label{font-size:13.5px;font-weight:600}
 .set-val{margin-left:auto;color:var(--blue-2);font-weight:700;font-size:13px}
 .set-actions{margin-top:14px}
+.set-shortcut-row{display:flex;align-items:center;gap:8px;margin-top:8px}
+.set-shortcut-row .set-input{flex:1;min-width:0}
+.set-shortcut-btn{text-align:left;cursor:pointer;font-family:inherit}
+.set-shortcut-btn:hover{border-color:rgba(var(--blue2-rgb),.4)}
+.set-shortcut-btn.recording{border-color:rgba(var(--blue2-rgb),.65);box-shadow:0 0 0 3px rgba(var(--blue-rgb),.15);color:var(--blue-2)}
 .set-status{font-size:12px;color:var(--muted)}
 .set-status.ok{color:var(--success);text-shadow:0 0 10px rgba(var(--success-rgb),.4)}
 .set-status.err{color:var(--danger);text-shadow:0 0 10px rgba(var(--danger-rgb),.35)}

@@ -373,6 +373,10 @@ document.addEventListener('mouseup', (e) => {
 });
 
 async function view(name) {
+  if (name !== 'settings') {
+    setOverlayPreview(false);
+    try { window.__stopOverlayShortcutRecording?.(); } catch (_) {}
+  }
   navPush({ kind: 'view', name });
   setView(name);
   if (name !== 'search') {
@@ -674,6 +678,8 @@ async function renderDownloads() {
 }
 
 async function renderSettings() {
+  setOverlayPreview(false);
+  try { window.__stopOverlayShortcutRecording?.(); } catch (_) {}
   const s = window.getSettings();
   const widgetRefreshMs = Math.min(1000, Math.max(100, Number(s.widget.refreshMs) || 250));
   const vizDynamics = Math.min(1000, Math.max(0, Number(s.appearance.vizDynamics) || 0));
@@ -861,8 +867,11 @@ async function renderSettings() {
             ${[['top-left', 'overlayPosTopLeft'], ['top-right', 'overlayPosTopRight'], ['bottom-left', 'overlayPosBottomLeft'], ['bottom-right', 'overlayPosBottomRight'], ['top-center', 'overlayPosTopCenter'], ['bottom-center', 'overlayPosBottomCenter']].map(([id, key]) => `<option value="${id}" ${s.overlay.position === id ? 'selected' : ''}>${safe(t(key))}</option>`).join('')}
           </select>
         </div>
-        <div class="set-row"><label for="setOverlayShortcut">${safe(t('setOverlayShortcut'))}</label><span id="setOverlayShortcutStatus" class="set-status"></span></div>
-        <input id="setOverlayShortcut" class="set-input" type="text" autocomplete="off" spellcheck="false" placeholder="CommandOrControl+Alt+O" value="${safe(s.overlay.shortcut || '')}" />
+        <div class="set-row"><label>${safe(t('setOverlayShortcut'))}</label><span id="setOverlayShortcutStatus" class="set-status"></span></div>
+        <div class="set-shortcut-row">
+          <button type="button" id="setOverlayShortcut" class="set-input set-shortcut-btn"></button>
+          <button type="button" id="setOverlayShortcutClear" class="btn btn-ghost btn-sm">${safe(t('setOverlayShortcutClear'))}</button>
+        </div>
         <p class="set-desc set-note">${safe(t('setOverlayHint'))}</p>
       </section>
     </div>`;
@@ -1222,33 +1231,87 @@ async function renderSettings() {
     lastOverlayKey = '';
     syncOverlay();
   };
-  $('#setOverlayOpacity').oninput = (e) => {
+  const overlayOpacity = $('#setOverlayOpacity');
+  overlayOpacity.onpointerdown = () => setOverlayPreview(true);
+  overlayOpacity.oninput = (e) => {
     const v = Number(e.target.value);
     $('#setOverlayOpacityVal').textContent = `${v}%`;
     window.saveSettings({ overlay: { opacity: v } });
+    setOverlayPreview(true);
     syncOverlay();
   };
+  overlayOpacity.onchange = () => setOverlayPreview(false);
   $('#setOverlayPosition').onchange = (e) => {
     window.saveSettings({ overlay: { position: e.target.value } });
     syncOverlay();
   };
-  $('#setOverlayShortcut').onchange = async (e) => {
-    const shortcut = e.target.value.trim();
+  // nagrywanie skrótu (jak w Discordzie): klik → naciśnij kombinację → zapis i rejestracja od razu; Esc anuluje
+  const shortcutBtn = $('#setOverlayShortcut');
+  const shortcutClear = $('#setOverlayShortcutClear');
+  const shortcutStatus = $('#setOverlayShortcutStatus');
+  let recordingShortcut = false;
+
+  const setShortcutStatus = (ok, text) => {
+    if (!shortcutStatus) return;
+    shortcutStatus.textContent = text || '';
+    shortcutStatus.classList.toggle('ok', !!ok);
+    shortcutStatus.classList.toggle('err', ok === false);
+  };
+  const paintShortcutBtn = () => {
+    if (!shortcutBtn) return;
+    const sc = window.getSettings?.().overlay?.shortcut || '';
+    shortcutBtn.classList.toggle('recording', recordingShortcut);
+    shortcutBtn.textContent = recordingShortcut ? t('setOverlayShortcutRecording') : (sc ? formatShortcut(sc) : t('setOverlayShortcutRecord'));
+  };
+  const saveOverlayShortcut = async (shortcut) => {
     window.saveSettings({ overlay: { shortcut } });
+    paintShortcutBtn();
+    if (!shortcut) { setShortcutStatus(null, ''); return; }
     const res = await applyOverlayShortcut(shortcut);
-    const st = $('#setOverlayShortcutStatus');
-    if (!st) return;
     if (res && res.supported === false) {
-      st.textContent = t('setOverlayWinOnly');
-      st.classList.remove('ok');
-      st.classList.add('err');
+      setShortcutStatus(false, t('setOverlayWinOnly'));
     } else {
       const ok = !!res?.ok;
-      st.textContent = t(ok ? 'setOverlayShortcutSaved' : 'setOverlayShortcutFail');
-      st.classList.toggle('ok', ok);
-      st.classList.toggle('err', !ok);
+      setShortcutStatus(ok, t(ok ? 'setOverlayShortcutSaved' : 'setOverlayShortcutFail'));
     }
   };
+  const onShortcutKey = (e) => {
+    if (e.repeat) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape' || e.code === 'Escape') {
+      stopShortcutRecording();
+      return;
+    }
+    if (['Control', 'Shift', 'Alt', 'Meta', 'OS', 'AltGraph'].includes(e.key)) return; // sama modyfikacja — czekamy na klawisz
+    const accel = eventToAccelerator(e);
+    if (!accel) return;
+    stopShortcutRecording();
+    saveOverlayShortcut(accel);
+  };
+  function stopShortcutRecording() {
+    if (!recordingShortcut) return;
+    recordingShortcut = false;
+    window.removeEventListener('keydown', onShortcutKey, true);
+    try { window.ytmusic?.overlay?.setRecording?.(false); } catch (_) {}
+    paintShortcutBtn();
+  }
+  window.__stopOverlayShortcutRecording = () => { if (recordingShortcut) stopShortcutRecording(); };
+  if (shortcutBtn) {
+    paintShortcutBtn();
+    shortcutBtn.onclick = () => {
+      if (recordingShortcut) { stopShortcutRecording(); return; }
+      recordingShortcut = true;
+      shortcutBtn.classList.add('recording');
+      shortcutBtn.textContent = t('setOverlayShortcutRecording');
+      setShortcutStatus(null, '');
+      try { window.ytmusic?.overlay?.setRecording?.(true); } catch (_) {}
+      window.addEventListener('keydown', onShortcutKey, true);
+    };
+  }
+  if (shortcutClear) {
+    shortcutClear.onclick = () => { stopShortcutRecording(); saveOverlayShortcut(''); };
+  }
   enhanceSelect($('#setOverlayPosition'));
 }
 
@@ -2035,10 +2098,63 @@ function syncOverlay(force = false) {
   });
 }
 
+// czytelny zapis skrótu: "Ctrl + Alt + O"
+function formatShortcut(accel) {
+  return String(accel || '').split('+').map((p) => p.trim()).filter(Boolean).map((p) => {
+    const k = p.toLowerCase();
+    if (k === 'commandorcontrol' || k === 'cmdorctrl' || k === 'control' || k === 'ctrl' || k === 'command' || k === 'cmd') return (k === 'command' || k === 'cmd') ? 'Cmd' : 'Ctrl';
+    if (k === 'alt' || k === 'option') return 'Alt';
+    if (k === 'shift') return 'Shift';
+    if (k === 'super' || k === 'meta' || k === 'win') return 'Win';
+    return p.length === 1 ? p.toUpperCase() : p;
+  }).join(' + ');
+}
+
+// zdarzenie klawiatury -> akcelerator Electrona (Control+Alt+O)
+function eventToAccelerator(e) {
+  const code = e.code || '';
+  const map = {
+    Space: 'Space', Tab: 'Tab', Enter: 'Return', Backspace: 'Backspace', Delete: 'Delete', Insert: 'Insert',
+    Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown',
+    ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right',
+    Equal: '=', Minus: '-', Comma: ',', Period: '.', Slash: '/', Backslash: '\\',
+    Semicolon: ';', Quote: "'", BracketLeft: '[', BracketRight: ']', Backquote: '`',
+  };
+  let key = '';
+  if (/^Key[A-Z]$/.test(code)) key = code.slice(3);
+  else if (/^Digit[0-9]$/.test(code)) key = code.slice(5);
+  else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(code)) key = code;
+  else if (map[code]) key = map[code];
+  if (!key) {
+    const k = e.key || '';
+    if (/^[a-z0-9]$/i.test(k)) key = k.toUpperCase();
+    else if (/^F([1-9]|1[0-9]|2[0-4])$/i.test(k)) key = k.toUpperCase();
+  }
+  if (!key) return null;
+  const mods = [];
+  if (e.ctrlKey) mods.push('Control');
+  if (e.altKey) mods.push('Alt');
+  if (e.shiftKey) mods.push('Shift');
+  if (e.metaKey) mods.push('Super');
+  if (!mods.length && !/^F\d+$/.test(key)) return null; // wymagamy modyfikatora (poza klawiszami F)
+  return [...mods, key].join('+');
+}
+
 function applyOverlayShortcut(accel) {
   if (!window.ytmusic?.overlay?.setShortcut) return Promise.resolve(null);
   return Promise.resolve(ytmusic.overlay.setShortcut(accel)).catch(() => null);
 }
+
+// podglad nakladki na zywo podczas przesuwania suwaka krycia (nawet gdy bluetube ma fokus)
+let overlayPreviewActive = false;
+function setOverlayPreview(on) {
+  const next = !!on;
+  if (next === overlayPreviewActive) return;
+  overlayPreviewActive = next;
+  try { window.ytmusic?.overlay?.setPreview?.(next); } catch (_) {}
+}
+window.addEventListener('pointerup', () => setOverlayPreview(false));
+window.addEventListener('pointercancel', () => setOverlayPreview(false));
 
 if (window.ytmusic?.overlay) {
   syncOverlay(true);

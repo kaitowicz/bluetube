@@ -219,6 +219,16 @@ const createWindow = () => {
       mainWindow.webContents.toggleDevTools();
     }
   });
+  // nakładka w grach chowa się, gdy okno bluetube jest aktywne na wierzchu albo zminimalizowane
+  const syncOverlayFocus = () => {
+    overlay.setMainActive(!!mainWindow && !mainWindow.isDestroyed() && (mainWindow.isFocused() || mainWindow.isMinimized()));
+  };
+  mainWindow.on('focus', syncOverlayFocus);
+  mainWindow.on('blur', syncOverlayFocus);
+  mainWindow.on('minimize', syncOverlayFocus);
+  mainWindow.on('restore', syncOverlayFocus);
+  mainWindow.on('hide', () => overlay.setMainActive(false));
+  mainWindow.on('show', syncOverlayFocus);
   mainWindow.on('maximize', () => sendToMain('win:max-state', true));
   mainWindow.on('unmaximize', () => sendToMain('win:max-state', false));
   // X w titlebarze = schowaj do traya (apka gra dalej w tle);

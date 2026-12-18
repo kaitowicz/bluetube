@@ -5,6 +5,7 @@ const titleEl = $('#title');
 const artistEl = $('#artist');
 const fill = $('#fill');
 const timeEl = $('#time');
+const overlayEl = $('.overlay');
 
 let currentArt = '';
 const fmtTime = (sec) => {
@@ -15,6 +16,9 @@ const fmtTime = (sec) => {
 };
 
 function render(state) {
+  if (overlayEl && state && Number.isFinite(Number(state.opacity))) {
+    overlayEl.style.opacity = String(Math.min(1, Math.max(0.25, Number(state.opacity))));
+  }
   if (!state || state.clear) {
     titleEl.textContent = '';
     artistEl.textContent = '';
