@@ -26,6 +26,7 @@ const simplify = (item = {}) => ({
   title: item.title || item.artist || 'Bez tytułu',
   artist: item.artists?.[0]?.name || item.author?.name || item.author || item.album?.name || '',
   artistId: item.artists?.[0]?.id || item.author?.id || '',
+  album: item.album?.name || (typeof item.album === 'string' ? item.album : '') || item.albumName || '',
   duration: item.length || item.duration || (item.duration_seconds ? `${Math.floor(item.duration_seconds / 60)}:${String(Math.floor(item.duration_seconds) % 60).padStart(2, '0')}` : ''),
   thumbnail: item.thumbnail?.[0]?.url || item.thumbnails?.[0]?.url || '',
   thumbnails: item.thumbnails || item.thumbnail || [],

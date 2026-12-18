@@ -113,6 +113,16 @@ Aby włączyć status w Discordzie:
 
 Status pojawia się automatycznie podczas odtwarzania. Jeśli Discord nie jest uruchomiony, klient ponawia połączenie co 10 s.
 
+## Last.fm (scrobbling)
+
+Klucze API Last.fm **nie są przechowywane w repozytorium**. Utwórz je na https://www.last.fm/api/account/create i wpisz w aplikacji w **Ustawienia → Last.fm → Klucze aplikacji Last.fm** (`API key`, `API secret`) i kliknij **Zapisz klucze**. Zapisują się tylko lokalnie w `lastfm-config.json` w katalogu danych aplikacji (`%APPDATA%\bluetube music\lastfm-config.json`).
+
+Alternatywnie można użyć zmiennych środowiskowych `BLUETUBE_LASTFM_API_KEY` i `BLUETUBE_LASTFM_API_SECRET` albo lokalnego pliku `lastfm.config.json` w katalogu projektu (jest w `.gitignore`; wzór: `lastfm.config.example.json`).
+
+Po zapisaniu kluczy kliknij **Połącz z Last.fm**, zaloguj się i zatwierdź dostęp w przeglądarce. Token jest zapisywany lokalnie w `lastfm-session.json`.
+
+Aplikacja działa normalnie bez połączonego konta. Scrobble lecą po wysłuchaniu połowy utworu lub 4 minut (wcześniejszy próg), a gdy Last.fm jest niedostępny, czekają w kolejce `lastfm-queue.json` i wysyłają się później.
+
 ## Licencja
 
 Kod jest objęty licencją [GNU AGPL-3.0](LICENSE) (tylko ta wersja, bez "or later").

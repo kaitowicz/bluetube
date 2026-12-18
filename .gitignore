@@ -6,6 +6,7 @@ bluetube music.exe
 runtime/
 vendor/
 discord.json
+lastfm.config.json
 promocja.txt
 mod-packs/
 .gitignore

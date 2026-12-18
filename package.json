@@ -1,7 +1,7 @@
 {
   "name": "bluetube-music",
   "productName": "bluetube music",
-  "version": "3.4.3",
+  "version": "3.5.0",
   "description": "bluetube music — klient YouTube Music na desktop",
   "main": "main.js",
   "scripts": {
@@ -21,8 +21,10 @@
       "main/**/*",
       "preload.js",
       "preload-mini.js",
+      "preload-overlay.js",
       "renderer/**/*",
       "mods/**/*",
+      "assets/**/*",
       "discord.js",
       "icon.ico",
       "icon.png",

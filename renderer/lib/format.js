@@ -8,6 +8,9 @@ const thumb = (item) => item?.thumbnail || item?.thumbnails?.[0]?.url || '';
 
 const artistOf = (item) => item?.artists?.[0]?.name || item?.artist || item?.author || '';
 
+// album (do scrobbli i tagów MP3) — obsługa obiektu i stringa
+const albumOf = (item) => item?.album?.name || (typeof item?.album === 'string' ? item.album : '') || item?.albumName || item?.albumTitle || '';
+
 // nazwa artysty jako klikalny link do profilu (jak w YT Music)
 const artistLink = (item) => {
   const name = artistOf(item);

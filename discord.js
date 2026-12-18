@@ -1,12 +1,13 @@
 // Discord Rich Presence — połączenie lokalnym IPC, bez modułów natywnych.
-// Wymaga clientId aplikacji z discord.com/developers (ustawienia w UI, discord.json albo DISCORD_CLIENT_ID).
+// Client ID jest stały (wpisany w kodzie), a ustawienia przechowują tylko enabled.
 const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
 const { Client } = require('@xhayper/discord-rpc');
 
 let client = null;
-let config = { enabled: true, clientId: '' };
+const CLIENT_ID = '1528401512886440241';
+let config = { enabled: true, clientId: CLIENT_ID };
 let lastKey = '';
 let lastCoreKey = '';
 let lastSentAt = 0;
@@ -14,19 +15,14 @@ let retryTimer = null;
 let destroyed = false;
 
 const userDataFile = () => path.join(app.getPath('userData'), 'discord.json');
-const projectFile = () => path.join(__dirname, 'discord.json');
 
-// userData/discord.json (zapisany z UI) ma pierwszeństwo; discord.json z projektu to fallback clientId
+// clientId jest stały; ze starego discord.json czytamy tylko enabled
 const loadConfig = () => {
-  config = { enabled: true, clientId: '' };
-  for (const file of [userDataFile(), projectFile()]) {
-    try {
-      const j = JSON.parse(fs.readFileSync(file, 'utf8')) || {};
-      if (j.clientId && !config.clientId) config.clientId = String(j.clientId).trim();
-      if (typeof j.enabled === 'boolean' && file === userDataFile()) config.enabled = j.enabled;
-    } catch (_) {}
-  }
-  if (process.env.DISCORD_CLIENT_ID) config.clientId = process.env.DISCORD_CLIENT_ID.trim();
+  config = { enabled: true, clientId: CLIENT_ID };
+  try {
+    const j = JSON.parse(fs.readFileSync(userDataFile(), 'utf8')) || {};
+    if (typeof j.enabled === 'boolean') config.enabled = j.enabled;
+  } catch (_) {}
 };
 
 const getConfig = () => ({ enabled: config.enabled, clientId: config.clientId, connected: !!client?.user });
@@ -70,9 +66,8 @@ const init = async () => {
 
 const setConfig = async (patch = {}) => {
   if (typeof patch.enabled === 'boolean') config.enabled = patch.enabled;
-  if (patch.clientId != null) config.clientId = String(patch.clientId).trim();
   try {
-    fs.writeFileSync(userDataFile(), JSON.stringify({ clientId: config.clientId, enabled: config.enabled }, null, 2));
+    fs.writeFileSync(userDataFile(), JSON.stringify({ enabled: config.enabled }, null, 2));
   } catch (_) {}
   if (!config.enabled) {
     await clear();
@@ -157,4 +152,4 @@ const destroy = async () => {
   client = null;
 };
 
-module.exports = { init, update, destroy, getConfig, setConfig };
+module.exports = { init, update, destroy, getConfig, setConfig, CLIENT_ID };

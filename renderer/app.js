@@ -55,6 +55,121 @@ const state = {
   userName: '',
 };
 
+/* ---------- Last.fm (now playing + scrobbling z progiem połowy utworu / 4 min) ---------- */
+const lastfmState = {
+  status: { configured: false, connected: false, username: '', apiKey: '', hasSecret: false, pending: 0 },
+  track: null,
+};
+const lastfmErrorKey = (code) => ({
+  not_configured: 'lastfmErrNotConfigured',
+  network: 'lastfmErrNetwork',
+  auth: 'lastfmErrAuth',
+  auth_timeout: 'lastfmErrAuthTimeout',
+  auth_denied: 'lastfmErrAuthDenied',
+  session: 'lastfmErrSession',
+  api_error: 'lastfmErrApi',
+  queued: 'lastfmErrQueued',
+  not_connected: 'lastfmErrNotConnected',
+  invalid_track: 'lastfmErrInvalidTrack',
+}[code] || 'lastfmErrApi');
+
+async function refreshLastfmStatus() {
+  try {
+    const st = await window.ytmusic?.lastfmGetStatus?.();
+    if (st && typeof st === 'object') lastfmState.status = { ...lastfmState.status, ...st };
+  } catch (_) {}
+  if (lastfmState.status?.connected && lastfmState.track && !lastfmState.track.nowPlayingSent) lastfmSendNowPlaying();
+  return lastfmState.status;
+}
+
+const parseDurationSeconds = (value) => {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.round(value);
+  const str = String(value || '').trim();
+  if (!/^\d+(?::\d{1,2}){1,2}$/.test(str)) return 0;
+  const parts = str.split(':').map(Number);
+  if (parts.at(-1) >= 60 || (parts.length === 3 && parts[1] >= 60)) return 0;
+  return parts.reduce((acc, n) => acc * 60 + n, 0);
+};
+
+const lastfmTrackMeta = (item) => {
+  const title = String(item?.title || '').trim();
+  const artist = String(artistOf(item) || '').trim();
+  const album = String((typeof albumOf === 'function' ? albumOf(item) : '') || '').trim();
+  const dur = Number.isFinite(audio?.duration) && audio.duration > 0
+    ? Math.round(audio.duration)
+    : parseDurationSeconds(durOf(item));
+  return { title, artist, album, duration: dur > 0 ? dur : 0 };
+};
+
+function lastfmSendNowPlaying() {
+  const tr = lastfmState.track;
+  if (!tr || tr.nowPlayingSent) return;
+  if (!lastfmState.status?.connected) return;
+  if (!tr.title || !tr.artist) return;
+  tr.nowPlayingSent = true;
+  try {
+    window.ytmusic?.lastfmNowPlaying?.({
+      title: tr.title,
+      artist: tr.artist,
+      ...(tr.album ? { album: tr.album } : {}),
+      ...(tr.duration > 0 ? { duration: tr.duration } : {}),
+    });
+  } catch (_) {}
+}
+
+function lastfmOnTrack(item) {
+  const meta = lastfmTrackMeta(item);
+  const key = item?.videoId || item?.localUrl || `${meta.title}|${meta.artist}`;
+  lastfmState.track = {
+    key,
+    title: meta.title,
+    artist: meta.artist,
+    album: meta.album,
+    duration: meta.duration,
+    timestamp: Math.floor(Date.now() / 1000),
+    playedMs: 0,
+    scrobbled: false,
+    nowPlayingSent: false,
+    lastTick: performance.now(),
+  };
+  lastfmSendNowPlaying();
+}
+
+function lastfmScrobbleTrack() {
+  const tr = lastfmState.track;
+  if (!tr || tr.scrobbled) return;
+  if (!tr.title || !tr.artist) { tr.scrobbled = true; return; }
+  if (!lastfmState.status?.connected) return;
+  tr.scrobbled = true;
+  const payload = {
+    title: tr.title,
+    artist: tr.artist,
+    ...(tr.album ? { album: tr.album } : {}),
+    ...(tr.duration > 0 ? { duration: tr.duration } : {}),
+    timestamp: tr.timestamp,
+  };
+  Promise.resolve(window.ytmusic?.lastfmScrobble?.(payload))
+    .then((res) => {
+      if (!res) return;
+      if (res.queued) { toast(t('lastfmErrQueued')); return; }
+      if (res.ok === false) toast(t(lastfmErrorKey(res.code)));
+    })
+    .catch(() => { toast(t('lastfmErrNetwork')); });
+}
+
+function lastfmTick(now) {
+  const tr = lastfmState.track;
+  if (!tr) return;
+  const dt = now - (tr.lastTick || now);
+  tr.lastTick = now;
+  if (tr.scrobbled || !audio.src || audio.paused || audio.ended || pendingLoads > 0) return;
+  if (dt > 0 && dt < 2000) tr.playedMs += dt;
+  const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : tr.duration || 0;
+  if (dur > 0) tr.duration = Math.round(dur);
+  const thresholdMs = (dur > 0 ? Math.min(dur * 0.5, 240) : 240) * 1000;
+  if (tr.playedMs >= thresholdMs) lastfmScrobbleTrack();
+}
+
 /* custom dropdown — opakowuje <select>: ukrywa go i rysuje przycisk + menu.
    Menu to portal do <body> z position:fixed — zawsze na wierzchu, bez
    przycinania przez kontenery z transformem/backdrop-filter.
@@ -264,6 +379,7 @@ async function view(name) {
     const cached = cacheRead(name)?.v;
     if (!cached) content.innerHTML = `<div class="skeleton">${safe(t('loading'))}</div>`;
   } else {
+    searchSeq++;
     content.innerHTML = `<div class="empty">${safe(t('searchPrompt'))}</div>`;
   }
   try {
@@ -511,9 +627,10 @@ async function renderDownloads() {
   const items = files.map((f) => ({
     videoId: f.videoId || '',
     title: f.title,
-    artist: '',
+    artist: f.artist || '',
+    album: f.album || '',
     thumbnail: dlThumb(f),
-    duration: fmtSize(f.size),
+    duration: f.duration || '',
     localUrl: f.url,
     file: f.file,
     size: f.size,
@@ -565,6 +682,12 @@ async function renderSettings() {
     const c = await ytmusic.discordGetConfig?.();
     if (c) dcfg = { ...dcfg, ...c };
   } catch (_) {}
+  let lcfg = { ...lastfmState.status };
+  try {
+    const c = await ytmusic.lastfmGetStatus?.();
+    if (c) lcfg = { ...lcfg, ...c };
+  } catch (_) {}
+  lastfmState.status = { ...lastfmState.status, ...lcfg };
   // mody tła (motywy .json + animacje .js) — selecty budowane dynamicznie
   let mods = [];
   try { mods = (await ytmusic.mods?.list?.()) || []; } catch (_) {}
@@ -612,11 +735,34 @@ async function renderSettings() {
         <h3>${safe(t('setDiscord'))}</h3>
         <p class="set-desc">${safe(t('setDiscordSub'))}</p>
         <label class="set-check"><input type="checkbox" id="setDiscordOn" ${dcfg.enabled ? 'checked' : ''} /> ${safe(t('setDiscordOn'))}</label>
-        <input id="setDiscordId" class="set-input" type="text" autocomplete="off" spellcheck="false" placeholder="1528401512886440241" value="${safe(dcfg.clientId)}" />
         <div class="set-row set-actions">
-          <button id="setDiscordSave" class="btn btn-primary btn-sm">${safe(t('setDiscordSave'))}</button>
-          <span id="setDiscordStatus" class="set-status ${dcfg.connected ? 'ok' : ''}">${safe(dcfg.connected ? t('setDiscordConnected') : dcfg.clientId ? t('setDiscordOff') : t('setDiscordNeedId'))}</span>
+          <span id="setDiscordStatus" class="set-status ${dcfg.connected ? 'ok' : ''}">${safe(dcfg.connected ? t('setDiscordConnected') : t('setDiscordOff'))}</span>
         </div>
+      </section>
+      <section class="set-card">
+        <h3>${safe(t('setLastfm'))}</h3>
+        <p class="set-desc">${safe(t('setLastfmSub'))}</p>
+        <div class="set-row" style="flex-direction:column;align-items:stretch;gap:6px">
+          <label for="setLastfmKey">${safe(t('setLastfmApiKey'))}</label>
+          <input id="setLastfmKey" class="set-input" type="text" autocomplete="off" spellcheck="false" value="${safe(lcfg.apiKey || '')}" placeholder="API key" />
+        </div>
+        <div class="set-row" style="flex-direction:column;align-items:stretch;gap:6px;margin-top:12px">
+          <label for="setLastfmSecret">${safe(t('setLastfmApiSecret'))}</label>
+          <input id="setLastfmSecret" class="set-input" type="password" autocomplete="new-password" spellcheck="false" value="" placeholder="${safe(lcfg.hasSecret ? t('setLastfmSecretSaved') : 'API secret')}" />
+        </div>
+        <div class="set-row set-actions">
+          <button id="setLastfmSave" class="btn btn-ghost btn-sm">${safe(t('setLastfmSaveKeys'))}</button>
+          <span id="setLastfmKeyStatus" class="set-status ${lcfg.configured ? 'ok' : ''}">${safe(lcfg.configured ? t('setLastfmConfigured') : t('setLastfmNotConfigured'))}</span>
+        </div>
+        <p class="set-desc set-note">${safe(t('setLastfmKeysHint'))}</p>
+        <div class="set-row set-actions" style="margin-top:12px">
+          ${lcfg.connected
+            ? `<button id="setLastfmDisconnect" class="btn btn-ghost btn-sm">${safe(t('setLastfmDisconnect'))}</button>`
+            : `<button id="setLastfmConnect" class="btn btn-primary btn-sm" ${lcfg.configured ? '' : 'disabled'}>${safe(t('setLastfmConnect'))}</button>`}
+          <span id="setLastfmStatus" class="set-status ${lcfg.connected ? 'ok' : ''}">${safe(lcfg.connected ? t('setLastfmConnected', { user: lcfg.username || 'Last.fm' }) : lcfg.configured ? t('setLastfmDisconnected') : t('setLastfmNotConfigured'))}</span>
+        </div>
+        ${lcfg.pending > 0 ? `<p class="set-desc set-note">${safe(t('setLastfmPending', { n: lcfg.pending }))}</p>` : ''}
+        <p id="setLastfmMsg" class="set-desc set-msg" style="display:none"></p>
       </section>
       <section class="set-card">
         <h3>${safe(t('setPlayback'))}</h3>
@@ -704,6 +850,21 @@ async function renderSettings() {
         <label class="set-check"><input type="checkbox" id="setMiniProgress" ${s.mini.progress ? 'checked' : ''} /> ${safe(t('setMiniProgress'))}</label>
         <p class="set-desc set-note">${safe(t('setMiniHint'))}</p>
       </section>
+      <section class="set-card">
+        <h3>${safe(t('setOverlay'))}</h3>
+        <p class="set-desc">${safe(t('setOverlaySub'))}</p>
+        <label class="set-check"><input type="checkbox" id="setOverlayOn" ${s.overlay.enabled ? 'checked' : ''} /> ${safe(t('setOverlayOn'))}</label>
+        <div class="set-row"><label for="setOverlayOpacity">${safe(t('setOverlayOpacity'))}</label><span id="setOverlayOpacityVal" class="set-val">${s.overlay.opacity}%</span></div>
+        <input id="setOverlayOpacity" class="set-range" type="range" min="25" max="100" value="${s.overlay.opacity}" />
+        <div class="set-row"><label for="setOverlayPosition">${safe(t('setOverlayPosition'))}</label>
+          <select id="setOverlayPosition" class="set-input">
+            ${[['top-left', 'overlayPosTopLeft'], ['top-right', 'overlayPosTopRight'], ['bottom-left', 'overlayPosBottomLeft'], ['bottom-right', 'overlayPosBottomRight'], ['top-center', 'overlayPosTopCenter'], ['bottom-center', 'overlayPosBottomCenter']].map(([id, key]) => `<option value="${id}" ${s.overlay.position === id ? 'selected' : ''}>${safe(t(key))}</option>`).join('')}
+          </select>
+        </div>
+        <div class="set-row"><label for="setOverlayShortcut">${safe(t('setOverlayShortcut'))}</label><span id="setOverlayShortcutStatus" class="set-status"></span></div>
+        <input id="setOverlayShortcut" class="set-input" type="text" autocomplete="off" spellcheck="false" placeholder="CommandOrControl+Alt+O" value="${safe(s.overlay.shortcut || '')}" />
+        <p class="set-desc set-note">${safe(t('setOverlayHint'))}</p>
+      </section>
     </div>`;
 
   $('#setLang').onchange = (e) => {
@@ -711,21 +872,118 @@ async function renderSettings() {
     location.reload();
   };
 
-  $('#setDiscordSave').onclick = async () => {
-    const enabled = $('#setDiscordOn').checked;
-    const clientId = $('#setDiscordId').value.trim();
+  $('#setDiscordOn').onchange = async (e) => {
+    const enabled = e.target.checked;
     try {
-      const cfg = await ytmusic.discordSetConfig({ enabled, clientId });
+      const cfg = await ytmusic.discordSetConfig({ enabled });
       window.saveSettings({ discord: { enabled: cfg.enabled } });
-      $('#setDiscordStatus').textContent = cfg.connected ? t('setDiscordConnected') : cfg.clientId ? t('setDiscordOff') : t('setDiscordNeedId');
-      $('#setDiscordStatus').classList.toggle('ok', !!cfg.connected);
+      const statusEl = $('#setDiscordStatus');
+      if (statusEl) {
+        statusEl.textContent = cfg.connected ? t('setDiscordConnected') : t('setDiscordOff');
+        statusEl.classList.toggle('ok', !!cfg.connected);
+      }
       if (cfg.enabled) syncDiscord();
       else ytmusic.discordPresence({ clear: true });
-      toast(t('setDiscordSaved'));
     } catch (err) {
+      e.target.checked = !enabled;
       toast(err.message || t('error'));
     }
   };
+
+  const setLastfmMsg = (text, isErr) => {
+    const el = $('#setLastfmMsg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.style.display = text ? '' : 'none';
+    el.classList.toggle('err', !!isErr);
+  };
+
+  $('#setLastfmSave').onclick = async () => {
+    const apiKey = $('#setLastfmKey').value.trim();
+    const apiSecret = $('#setLastfmSecret').value.trim();
+    if (!apiKey || (!apiSecret && !lastfmState.status?.hasSecret)) {
+      const msg = t('lastfmErrNotConfigured');
+      setLastfmMsg(msg, true);
+      toast(msg);
+      return;
+    }
+    try {
+      const res = await ytmusic.lastfmSetConfig?.({ apiKey, apiSecret });
+      if (!res?.ok) {
+        const msg = t(lastfmErrorKey(res?.code));
+        setLastfmMsg(msg, true);
+        toast(msg);
+        return;
+      }
+      lastfmState.status = { ...lastfmState.status, ...(res.status || {}) };
+      $('#setLastfmSecret').value = '';
+      $('#setLastfmSecret').placeholder = t('setLastfmSecretSaved');
+      const keyStatus = $('#setLastfmKeyStatus');
+      if (keyStatus) { keyStatus.textContent = t('setLastfmKeysSaved'); keyStatus.classList.add('ok'); }
+      const connectBtn = $('#setLastfmConnect');
+      if (connectBtn) connectBtn.disabled = !lastfmState.status.configured;
+      const statusEl = $('#setLastfmStatus');
+      if (statusEl) {
+        statusEl.textContent = lastfmState.status.connected
+          ? t('setLastfmConnected', { user: lastfmState.status.username || 'Last.fm' })
+          : lastfmState.status.configured ? t('setLastfmDisconnected') : t('setLastfmNotConfigured');
+        statusEl.classList.toggle('ok', !!lastfmState.status.connected);
+      }
+      setLastfmMsg(t('setLastfmKeysSaved'), false);
+      toast(t('setLastfmKeysSaved'));
+    } catch (err) {
+      const msg = err?.message || t('lastfmErrNotConfigured');
+      setLastfmMsg(msg, true);
+      toast(msg);
+    }
+  };
+
+  const lastfmConnectBtn = $('#setLastfmConnect');
+  if (lastfmConnectBtn) {
+    lastfmConnectBtn.onclick = async () => {
+      lastfmConnectBtn.disabled = true;
+      const statusEl = $('#setLastfmStatus');
+      const prevText = statusEl.textContent;
+      statusEl.textContent = t('setLastfmConnecting');
+      statusEl.classList.remove('ok');
+      setLastfmMsg('', false);
+      try {
+        const res = await ytmusic.lastfmConnect?.();
+        if (res?.ok) {
+          lastfmState.status = { ...lastfmState.status, ...(res.status || {}) };
+          await refreshLastfmStatus();
+          toast(t('setLastfmConnected', { user: lastfmState.status.username || 'Last.fm' }));
+          renderSettings();
+          return;
+        }
+        const msg = t(lastfmErrorKey(res?.code || 'auth'));
+        statusEl.textContent = prevText;
+        statusEl.classList.toggle('ok', !!lastfmState.status.connected);
+        setLastfmMsg(msg, true);
+        toast(msg);
+      } catch (_) {
+        const msg = t('lastfmErrAuth');
+        statusEl.textContent = prevText;
+        setLastfmMsg(msg, true);
+        toast(msg);
+      }
+      lastfmConnectBtn.disabled = false;
+    };
+  }
+  const lastfmDisconnectBtn = $('#setLastfmDisconnect');
+  if (lastfmDisconnectBtn) {
+    lastfmDisconnectBtn.onclick = async () => {
+      try {
+        await ytmusic.lastfmDisconnect?.();
+        lastfmState.status = { ...lastfmState.status, connected: false, username: '' };
+        await refreshLastfmStatus();
+        toast(t('setLastfmLoggedOut'));
+        renderSettings();
+      } catch (_) {
+        toast(t('lastfmErrApi'));
+      }
+    };
+  }
 
   $('#setVolume').oninput = (e) => {
     const v = Number(e.target.value);
@@ -957,6 +1215,41 @@ async function renderSettings() {
   $('#setMiniAccent').oninput = (e) => { window.saveSettings({ mini: { accent: e.target.value } }); syncMini(); };
   $('#setMiniArt').onchange = (e) => { window.saveSettings({ mini: { art: e.target.checked } }); syncMini(); };
   $('#setMiniProgress').onchange = (e) => { window.saveSettings({ mini: { progress: e.target.checked } }); syncMini(); };
+
+  // nakładka w grach — zmiany działają od razu (syncOverlay wysyła opcje i stan)
+  $('#setOverlayOn').onchange = (e) => {
+    window.saveSettings({ overlay: { enabled: e.target.checked } });
+    lastOverlayKey = '';
+    syncOverlay();
+  };
+  $('#setOverlayOpacity').oninput = (e) => {
+    const v = Number(e.target.value);
+    $('#setOverlayOpacityVal').textContent = `${v}%`;
+    window.saveSettings({ overlay: { opacity: v } });
+    syncOverlay();
+  };
+  $('#setOverlayPosition').onchange = (e) => {
+    window.saveSettings({ overlay: { position: e.target.value } });
+    syncOverlay();
+  };
+  $('#setOverlayShortcut').onchange = async (e) => {
+    const shortcut = e.target.value.trim();
+    window.saveSettings({ overlay: { shortcut } });
+    const res = await applyOverlayShortcut(shortcut);
+    const st = $('#setOverlayShortcutStatus');
+    if (!st) return;
+    if (res && res.supported === false) {
+      st.textContent = t('setOverlayWinOnly');
+      st.classList.remove('ok');
+      st.classList.add('err');
+    } else {
+      const ok = !!res?.ok;
+      st.textContent = t(ok ? 'setOverlayShortcutSaved' : 'setOverlayShortcutFail');
+      st.classList.toggle('ok', ok);
+      st.classList.toggle('err', !ok);
+    }
+  };
+  enhanceSelect($('#setOverlayPosition'));
 }
 
 function renderSearchPrompt() {
@@ -1000,11 +1293,19 @@ function paintSearch(query, results, filter = '') {
   });
 }
 
+let searchSeq = 0;
 async function renderSearch(query, filter = '') {
+  // Późny wynik starszego zapytania (krótszej frazy) nie może nadpisać nowszego.
+  const seq = ++searchSeq;
   const key = `search:${query.toLowerCase()}:${filter}`;
-  return loadTabData(key, VIEW_TTL.search, () => ytmusic.search(query, filter ? { filter, limit: 50 } : { limit: 40 }), (results) => {
-    if (activeView === 'search') paintSearch(query, results, filter);
-  });
+  try {
+    return await loadTabData(key, VIEW_TTL.search, () => ytmusic.search(query, filter ? { filter, limit: 50 } : { limit: 40 }), (results) => {
+      if (seq === searchSeq && activeView === 'search') paintSearch(query, results, filter);
+    });
+  } catch (err) {
+    if (seq === searchSeq && activeView === 'search') content.innerHTML = `<div class="empty">${safe(err.message)}</div>`;
+    throw err;
+  }
 }
 
 /* cache szczegółów playlist/albumów + prefetch przy najechaniu na kartę —
@@ -1312,6 +1613,7 @@ async function loadCurrent() {
       fadeTo(prevEl, prevEl.volume, 0, XF_MS, () => prevEl.pause());
       fadeTo(nextEl, 0, volLevel, XF_MS, () => { nextEl.volume = volLevel; });
     }
+    lastfmOnTrack(item);
     updatePlayIcon();
   } catch (err) {
     xfadeBar.classList.add('hidden');
@@ -1409,6 +1711,8 @@ function updatePlayIcon() {
   syncDiscord();
   syncNowPlaying();
   syncMini();
+  syncOverlay();
+  syncThumbar();
 }
 
 /* Discord Rich Presence */
@@ -1516,9 +1820,15 @@ function wireAudioEvents(el) {
   el.addEventListener('ended', (e) => { if (e.target === audio && pendingLoads === 0) next(true); });
   el.addEventListener('loadedmetadata', (e) => {
     $('#duration').textContent = fmt(e.target.duration);
-    if (e.target === audio) { syncDiscord(); syncNowPlaying(); syncMini(); }
+    if (e.target === audio) {
+      syncDiscord(); syncNowPlaying(); syncMini(); syncOverlay();
+      if (lastfmState.track && Number.isFinite(e.target.duration) && e.target.duration > 0) {
+        lastfmState.track.duration = Math.round(e.target.duration);
+      }
+      lastfmSendNowPlaying();
+    }
   });
-  el.addEventListener('seeked', () => { if (el === audio) { syncDiscord(); syncNowPlaying(); syncMini(); } });
+  el.addEventListener('seeked', () => { if (el === audio) { syncDiscord(); syncNowPlaying(); syncMini(); syncOverlay(); } });
   el.addEventListener('waiting', (e) => {
     document.querySelector('.player').classList.add('loading');
     if (e.target !== audio) return;
@@ -1539,7 +1849,10 @@ function wireAudioEvents(el) {
     playbackWaitTimer = setTimeout(downgrade, 3500);
   });
   el.addEventListener('playing', (e) => {
-    if (e.target === audio) clearTimeout(playbackWaitTimer);
+    if (e.target === audio) {
+      clearTimeout(playbackWaitTimer);
+      lastfmSendNowPlaying();
+    }
     document.querySelector('.player').classList.remove('loading');
   });
   el.addEventListener('error', (e) => {
@@ -1567,6 +1880,7 @@ wireAudioEvents(audioB);
 let lastUiTick = 0;
 let lastMiniSync = 0;
 (function progressLoop(now) {
+  lastfmTick(now);
   if (audio.duration) {
     $('#progressFill').style.width = `${(audio.currentTime / audio.duration) * 100}%`;
   }
@@ -1579,7 +1893,7 @@ let lastMiniSync = 0;
     }
     highlightLyric();
   }
-  if (now - lastMiniSync > 500) { lastMiniSync = now; syncMini(); }
+  if (now - lastMiniSync > 500) { lastMiniSync = now; syncMini(); syncOverlay(); }
   if (hasMediaSession && isFinite(audio.duration) && audio.duration > 0 && now - lastPosSync > 1000) {
     lastPosSync = now;
     try {
@@ -1658,6 +1972,77 @@ function syncMini() {
     position: isFinite(audio.currentTime) ? audio.currentTime : 0,
     duration: isFinite(audio.duration) ? audio.duration : 0,
   });
+}
+
+/* ---------- przyciski na podglądzie okna na pasku zadań (Windows) ---------- */
+let lastThumbarKey = '';
+function syncThumbar() {
+  if (!window.ytmusic?.win?.updateThumbar) return;
+  const hasTrack = !!state.current;
+  const playing = hasTrack && !audio.paused;
+  const labels = {
+    prev: t('thumbPrev'),
+    play: t('thumbPlay'),
+    pause: t('thumbPause'),
+    next: t('thumbNext'),
+    quit: t('thumbQuit'),
+  };
+  const key = `${hasTrack}|${playing}|${window.LANG}|${labels.prev}|${labels.play}|${labels.pause}|${labels.next}|${labels.quit}`;
+  if (key === lastThumbarKey) return;
+  lastThumbarKey = key;
+  ytmusic.win.updateThumbar({ hasTrack, playing, labels });
+}
+
+if (window.ytmusic?.win?.onThumbarCommand) {
+  ytmusic.win.onThumbarCommand((cmd) => {
+    if (cmd === 'playpause') {
+      if (!audio.src) return;
+      if (audio.paused) audio.play(); else audio.pause();
+    } else if (cmd === 'next') next(false);
+    else if (cmd === 'prev') prev();
+  });
+}
+/* ---------- Nakładka w grach (Windows) ---------- */
+function overlayOpts() {
+  const o = window.getSettings?.().overlay || {};
+  return {
+    enabled: !!o.enabled,
+    opacity: Number.isFinite(Number(o.opacity)) ? Number(o.opacity) : 90,
+    position: o.position || 'top-right',
+  };
+}
+
+let lastOverlayKey = '';
+function syncOverlay(force = false) {
+  if (!window.ytmusic?.overlay?.update) return;
+  const cur = state.current;
+  const opts = overlayOpts();
+  // stan wysyłamy tylko gdy naprawdę się zmienił (pętla odtwarzania woła 2x/s)
+  const key = cur
+    ? `${cur.videoId || cur.localUrl}|${audio.paused}|${Math.round((audio.currentTime || 0) * 2)}|${opts.enabled}|${opts.opacity}|${opts.position}`
+    : `none|${opts.enabled}|${opts.opacity}|${opts.position}`;
+  if (!force && key === lastOverlayKey) return;
+  lastOverlayKey = key;
+  if (!cur) { ytmusic.overlay.update({ clear: true, opts }); return; }
+  ytmusic.overlay.update({
+    opts,
+    title: cur.title || '',
+    artist: artistOf(cur),
+    art: thumb(cur),
+    playing: !audio.paused,
+    position: isFinite(audio.currentTime) ? audio.currentTime : 0,
+    duration: isFinite(audio.duration) ? audio.duration : 0,
+  });
+}
+
+function applyOverlayShortcut(accel) {
+  if (!window.ytmusic?.overlay?.setShortcut) return Promise.resolve(null);
+  return Promise.resolve(ytmusic.overlay.setShortcut(accel)).catch(() => null);
+}
+
+if (window.ytmusic?.overlay) {
+  syncOverlay(true);
+  applyOverlayShortcut(window.getSettings?.().overlay?.shortcut || 'CommandOrControl+Alt+O');
 }
 
 if (miniBtn) {
@@ -1918,7 +2303,7 @@ document.addEventListener('keydown', (e) => {
 });
 $('#clearQueue').onclick = () => {
   if (qSelMode) setQSelMode(false);
-  state.queue = []; state.index = -1; state.current = null; renderQueue(); updateMediaSession(); syncDiscord(); syncNowPlaying();
+  state.queue = []; state.index = -1; state.current = null; renderQueue(); updateMediaSession(); syncDiscord(); syncNowPlaying(); syncOverlay(); syncThumbar();
 };
 
 /* like/dislike — real rating via YouTube Music (LIKE / DISLIKE / INDIFFERENT) */
@@ -2096,7 +2481,14 @@ async function downloadTrack(item, exportMode) {
     const coverUrl = (item.thumbnails || [])
       .map((t) => (typeof t === 'string' ? { url: t } : t))
       .sort((a, b) => (b.width || 0) - (a.width || 0))[0]?.url || thumb(item);
-    const r = await ytmusic.download({ videoId: item.videoId, title: item.title, exportMode, thumbnail: exportMode ? null : coverUrl });
+    const r = await ytmusic.download({
+      videoId: item.videoId,
+      title: item.title,
+      artist: artistOf(item),
+      album: typeof albumOf === 'function' ? albumOf(item) : '',
+      exportMode,
+      thumbnail: exportMode ? null : coverUrl,
+    });
     if (r?.canceled) return;
     toast(t('downloadDone'));
   } catch (err) {
@@ -2492,7 +2884,7 @@ const persistState = () => {
     if (!state.current) { localStorage.removeItem(STORE_KEY); return; }
     localStorage.setItem(STORE_KEY, JSON.stringify({
       queue: state.queue.map((t) => ({
-        videoId: t.videoId, title: t.title, artist: artistOf(t),
+        videoId: t.videoId, title: t.title, artist: artistOf(t), album: typeof albumOf === 'function' ? albumOf(t) : '',
         artistId: t.artistId || t.channelId || '', type: t.type || '',
         thumbnail: thumb(t), duration: durOf(t), liked: !!t.liked, disliked: !!t.disliked, localUrl: t.localUrl,
       })),
@@ -2580,25 +2972,24 @@ document.addEventListener('keydown', (e) => {
 
 /* search */
 let searchTimer;
+// Błąd pokazuje renderSearch; spóźniony wynik starszej frazy jest ignorowany przez searchSeq.
+const runSearch = async (q) => {
+  navPush({ kind: 'search', q });
+  setView('search');
+  try { await renderSearch(q); } catch (_) {}
+};
 $('#searchInput').addEventListener('input', (e) => {
   clearTimeout(searchTimer);
   const q = e.target.value.trim();
   if (!q) return;
-  searchTimer = setTimeout(async () => {
-    navPush({ kind: 'search', q });
-    setView('search');
-    try { await renderSearch(q); }
-    catch (err) { content.innerHTML = `<div class="empty">${safe(err.message)}</div>`; }
-  }, 450);
+  searchTimer = setTimeout(() => runSearch(q), 450);
 });
-$('#searchInput').addEventListener('keydown', async (e) => {
+$('#searchInput').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
+  clearTimeout(searchTimer);
   const q = e.target.value.trim();
   if (!q) return;
-  navPush({ kind: 'search', q });
-  setView('search');
-  try { await renderSearch(q); }
-  catch (err) { content.innerHTML = `<div class="empty">${safe(err.message)}</div>`; }
+  runSearch(q);
 });
 
 /* nav */
@@ -2823,6 +3214,7 @@ async function ensureLangPack() {
   });
   refreshSkinMods();
   refreshTheme();
+  refreshLastfmStatus();
   await ensureLangPack();
   const accountBox = $('#accountBox');
   accountBox?.classList.add('loading');

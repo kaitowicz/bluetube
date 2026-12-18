@@ -1,0 +1,71 @@
+Raport błędów testów — start 2026-12-18T09:23:09.325Z
+
+==============================================================================
+TEST #2 — update-notes: decodeEntities obsługuje encje numeryczne i nie wywala się na złych
+CZAS: 2026-12-18T09:23:09.326Z
+PLIK: C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\01-update-notes.test.js
+BŁĄD: Invalid code point 68719476735
+STACK:
+RangeError: Invalid code point 68719476735
+    at String.fromCodePoint (<anonymous>)
+    at C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\main\update-notes.js:16:43
+    at String.replace (<anonymous>)
+    at decodeEntities (C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\main\update-notes.js:12:47)
+    at Object.fn (C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\01-update-notes.test.js:18:13)
+    at C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\lib\harness.js:72:40
+    at async runAll (C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\lib\harness.js:71:7)
+==============================================================================
+
+==============================================================================
+TEST #17 — mod-catalog: importModZip odrzuca archiwum zip-slip bez zapisu plików
+CZAS: 2026-12-18T09:23:16.087Z
+PLIK: C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\02-mod-catalog.test.js
+BŁĄD: Expected values to be strictly equal:
+
+true !== false
+
+STACK:
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+true !== false
+
+    at equal (C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\lib\harness.js:22:14)
+    at Object.fn (C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\02-mod-catalog.test.js:239:3)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async runAll (C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\lib\harness.js:71:7)
+==============================================================================
+
+==============================================================================
+TEST #18 — mod-catalog: importModZip zwraca ok:false dla pustej paczki i odrzuca paczkę bez plików modów
+CZAS: 2026-12-18T09:23:22.689Z
+PLIK: C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\02-mod-catalog.test.js
+BŁĄD: uszkodzony zip musi mieć błąd
+STACK:
+Error: uszkodzony zip musi mieć błąd
+    at fail (C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\lib\harness.js:16:9)
+    at ok (C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\lib\harness.js:19:15)
+    at Object.fn (C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\02-mod-catalog.test.js:257:3)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async runAll (C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\lib\harness.js:71:7)
+==============================================================================
+
+==============================================================================
+TEST #31 — yt-library: yt:import-playlist czyta linki, obiekty i filtruje złe id
+CZAS: 2026-12-18T09:23:22.694Z
+PLIK: C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\03-yt-library.test.js
+BŁĄD: Expected values to be strictly equal:
+
+4 !== 3
+
+STACK:
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+4 !== 3
+
+    at equal (C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\lib\harness.js:22:14)
+    at Object.fn (C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\03-yt-library.test.js:262:3)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async runAll (C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\lib\harness.js:71:7)
+==============================================================================
+
+PODSUMOWANIE: 102 zaliczonych, 4 niezaliczonych, razem 106. Raport błędów: C:\Users\Prezes\Desktop\zadko uzywane programy\ytmusicclient\latest\tests\errors-report.txt

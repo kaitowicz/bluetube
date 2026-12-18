@@ -8,7 +8,7 @@ const fs = require('fs');
 const { execFile } = require('child_process');
 const { promisify } = require('util');
 const { pathToFileURL } = require('url');
-const { app, BrowserWindow, ipcMain, session, net, shell, dialog, screen, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, session, net, shell, dialog, screen, Tray, Menu, nativeImage, globalShortcut } = require('electron');
 const { YTMusic, extractVisitorData } = require('yt-music-node');
 const discord = require('./discord');
 
@@ -17,6 +17,8 @@ const createNpServer = require('./main/np-server');
 const createYtAuth = require('./main/yt-auth');
 const createYtMedia = require('./main/yt-media');
 const createYtLibrary = require('./main/yt-library');
+const createLastfm = require('./main/lastfm');
+const createOverlay = require('./main/overlay');
 const { toPlainNotes } = require('./main/update-notes');
 
 const execFileAsync = promisify(execFile);
@@ -109,6 +111,68 @@ const np = createNpServer({
   getWThemesCss: modCatalog.wthemesCss,
 });
 
+const lastfm = createLastfm({ app, net, shell, getMainWindow, sendToMain });
+
+const overlay = createOverlay({
+  app,
+  BrowserWindow,
+  screen,
+  globalShortcut,
+  getMainWindow,
+});
+
+/* ---------- przyciski podglądu na pasku zadań (Windows, setThumbarButtons) ---------- */
+const IS_WINDOWS = process.platform === 'win32';
+const THUMBAR_ICON_DIR = path.join(__dirname, 'assets', 'thumbar');
+const DEFAULT_THUMBAR_LABELS = {
+  prev: 'Poprzedni utwór',
+  play: 'Odtwarzaj',
+  pause: 'Pauza',
+  next: 'Następny utwór',
+  quit: 'Zamknij bluetube',
+};
+let thumbarState = { hasTrack: false, playing: false, labels: { ...DEFAULT_THUMBAR_LABELS } };
+
+const thumbarIcon = (name) => {
+  const img = nativeImage.createFromPath(path.join(THUMBAR_ICON_DIR, `${name}.png`));
+  return img.isEmpty() ? img : img.resize({ width: 16, height: 16, quality: 'best' });
+};
+
+const buildThumbarButtons = () => {
+  const { hasTrack, playing, labels } = thumbarState;
+  return [
+    {
+      tooltip: labels.quit,
+      icon: thumbarIcon('power'),
+      click: () => { isQuitting = true; app.quit(); },
+    },
+    {
+      tooltip: labels.prev,
+      icon: thumbarIcon('prev'),
+      enabled: hasTrack,
+      click: () => sendToMain('win:thumbar-command', 'prev'),
+    },
+    {
+      tooltip: playing ? labels.pause : labels.play,
+      icon: thumbarIcon(playing ? 'pause' : 'play'),
+      click: () => sendToMain('win:thumbar-command', 'playpause'),
+    },
+    {
+      tooltip: labels.next,
+      icon: thumbarIcon('next'),
+      enabled: hasTrack,
+      click: () => sendToMain('win:thumbar-command', 'next'),
+    },
+  ];
+};
+
+const applyThumbar = () => {
+  if (!IS_WINDOWS) return;
+  const win = getMainWindow();
+  if (!win) return;
+  try { win.setThumbarButtons(buildThumbarButtons()); } catch (_) {}
+};
+
 /* ---------- okno główne ---------- */
 const createWindow = () => {
   mainWindow = new BrowserWindow({
@@ -132,6 +196,7 @@ const createWindow = () => {
     },
   });
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  applyThumbar();
   // Renderer ma w preload całe API aplikacji. Obca strona otwarta w tym oknie
   // dostałaby to samo API, więc blokujemy nawigację poza pliki aplikacji i window.open.
   const appRoot = path.join(__dirname, 'renderer') + path.sep;
@@ -187,6 +252,21 @@ ipcMain.handle('win:set-always-on-top', (_e, on) => {
 });
 ipcMain.handle('win:get-always-on-top', () => !!loadUi().alwaysOnTop);
 ipcMain.handle('win:quit', () => { isQuitting = true; app.quit(); return true; });
+ipcMain.on('win:thumbar-state', (_e, state) => {
+  const labels = state?.labels && typeof state.labels === 'object' ? state.labels : {};
+  thumbarState = {
+    hasTrack: !!state?.hasTrack,
+    playing: !!state?.playing,
+    labels: {
+      prev: String(labels.prev || DEFAULT_THUMBAR_LABELS.prev),
+      play: String(labels.play || DEFAULT_THUMBAR_LABELS.play),
+      pause: String(labels.pause || DEFAULT_THUMBAR_LABELS.pause),
+      next: String(labels.next || DEFAULT_THUMBAR_LABELS.next),
+      quit: String(labels.quit || DEFAULT_THUMBAR_LABELS.quit),
+    },
+  };
+  applyThumbar();
+});
 
 /* ---------- mini player ---------- */
 const MINI_W = 368;
@@ -292,6 +372,8 @@ modCatalog.registerIpc(ipcMain);
 auth.registerIpc(ipcMain);
 library.registerIpc(ipcMain);
 media.registerIpc(ipcMain);
+lastfm.registerIpc(ipcMain);
+overlay.registerIpc(ipcMain);
 
 ipcMain.on('discord:presence', (_e, data) => { discord.update(data).catch(() => {}); });
 ipcMain.handle('discord:get-config', () => discord.getConfig());
@@ -331,6 +413,7 @@ app.whenReady().then(async () => {
   createTray();
   lap('window-created');
   discord.init();
+  lastfm.init();
   // client YTMusic inicjalizuje się w tle — nie blokuje otwarcia okna;
   // IPC handlery same zawołają client() gdy będą potrzebne
   auth.client().then(() => {
@@ -375,6 +458,8 @@ app.on('before-quit', () => {
   discord.destroy();
   auth.cleanup();
   media.cleanup();
+  lastfm.cleanup();
+  overlay.cleanup();
   np.stop();
   tray?.destroy();
   tray = null;

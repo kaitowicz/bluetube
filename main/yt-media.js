@@ -1,13 +1,5 @@
 'use strict';
-/* bluetube music — media: strumień audio (yt-dlp + fallback API) i pobieranie MP3
- *
- * Najważniejsze zasady:
- *  - yt-dlp od 2026 wymaga runtime'u JS do rozwiązywania zabezpieczeń YouTube,
- *    dlatego podajemy mu jawną ścieżkę node (albo Electron w trybie node).
- *  - Każda próba ma własny, krótki timeout. Proces ubity przez timeout nie ma
- *    stderr — dlatego rozpoznajemy `killed` i zwracamy czytelny komunikat.
- *  - Jedno zapytanie na utwór: równoległe prośby (prefetch + klik) dzielą wynik.
- */
+/* bluetube music — media: strumień audio (yt-dlp + fallback API) i pobieranie MP3 */
 
 const fs = require('fs');
 const path = require('path');
@@ -101,6 +93,78 @@ const parseDownloadName = (file) => {
   const base = String(file).replace(/\.mp3$/i, '');
   const m = base.match(/^(.*?)\s*\[([^\]]+)\]$/);
   return { title: (m ? m[1] : base).trim() || String(file), videoId: m ? m[2] : '' };
+};
+
+// Minimalny czytnik tagów ID3v2 (TIT2/TPE1/TPE2/TALB/TLEN) — metadane
+// pobranych plików MP3 do scrobbli Last.fm bez dodatkowych zależności.
+const decodeId3Text = (payload) => {
+  if (!payload || payload.length < 1) return '';
+  const enc = payload[0];
+  const buf = payload.subarray(1);
+  let text = '';
+  if (enc === 0) {
+    text = buf.toString('latin1');
+  } else if (enc === 1) {
+    if (buf.length >= 2 && buf[0] === 0xfe && buf[1] === 0xff) {
+      const swapped = Buffer.from(buf.subarray(2));
+      for (let i = 0; i + 1 < swapped.length; i += 2) {
+        const t = swapped[i];
+        swapped[i] = swapped[i + 1];
+        swapped[i + 1] = t;
+      }
+      text = swapped.toString('utf16le');
+    } else {
+      const start = buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe ? 2 : 0;
+      text = buf.subarray(start).toString('utf16le');
+    }
+  } else if (enc === 2) {
+    text = buf.toString('utf16le');
+  } else {
+    text = buf.toString('utf8');
+  }
+  return text.replace(/\u0000.*$/s, '').trim();
+};
+
+const parseId3 = (file) => {
+  const out = {};
+  try {
+    const fd = fs.openSync(file, 'r');
+    try {
+      const head = Buffer.alloc(10);
+      if (fs.readSync(fd, head, 0, 10, 0) < 10) return out;
+      if (head.toString('latin1', 0, 3) !== 'ID3') return out;
+      const ver = head[3];
+      if (ver < 3 || ver > 4) return out;
+      const size = ((head[6] & 0x7f) << 21) | ((head[7] & 0x7f) << 14) | ((head[8] & 0x7f) << 7) | (head[9] & 0x7f);
+      if (size <= 0) return out;
+      const buf = Buffer.alloc(Math.min(size, 512 * 1024));
+      const read = fs.readSync(fd, buf, 0, buf.length, 10);
+      let pos = 0;
+      while (pos + 10 <= read) {
+        const id = buf.toString('latin1', pos, pos + 4);
+        if (!/^[A-Z0-9]{4}$/.test(id)) break;
+        const fsize = ver === 4
+          ? ((buf[pos + 4] & 0x7f) << 21) | ((buf[pos + 5] & 0x7f) << 14) | ((buf[pos + 6] & 0x7f) << 7) | (buf[pos + 7] & 0x7f)
+          : buf.readUInt32BE(pos + 4);
+        if (fsize <= 0 || pos + 10 + fsize > read) break;
+        const payload = buf.subarray(pos + 10, pos + 10 + fsize);
+        if (id === 'TIT2' || id === 'TPE1' || id === 'TPE2' || id === 'TALB' || id === 'TLEN') {
+          const text = decodeId3Text(payload);
+          if (text) {
+            if (id === 'TIT2') out.title = text;
+            else if (id === 'TPE1') out.artist = text;
+            else if (id === 'TPE2') out.albumArtist = text;
+            else if (id === 'TALB') out.album = text;
+            else if (id === 'TLEN') out.tlen = text;
+          }
+        }
+        pos += 10 + fsize;
+      }
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch (_) {}
+  return out;
 };
 
 module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, getAuthFilePath, getClient, loginUserAgent }) {
@@ -453,7 +517,7 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
   };
 
   const downloadTrack = async (args) => {
-    const { videoId, title, exportMode, thumbnail } = args || {};
+    const { videoId, title, exportMode, thumbnail, artist, album } = args || {};
     if (!VIDEO_ID_RE.test(String(videoId || ''))) throw new Error('Brak videoId');
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bluetube-'));
     try {
@@ -521,6 +585,12 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
             '-c:v', 'mjpeg', '-id3v2_version', '3',
             '-metadata:s:v', 'comment=Cover (front)', '-disposition:v:0', 'attached_pic');
         }
+        const tags = [
+          ['title', title],
+          ['artist', artist],
+          ['album', album],
+        ].filter(([, v]) => String(v || '').trim());
+        for (const [k, v] of tags) ffArgs.push('-metadata', `${k}=${String(v).replace(/[\r\n]+/g, ' ').trim()}`);
         ffArgs.push('-codec:a', 'libmp3lame', '-q:a', '2', outFile);
         await execFileAsync(ffmpegExe, ffArgs, { timeout: 180000, windowsHide: true });
       } else if (/\.mp3$/i.test(src)) {
@@ -545,8 +615,21 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
       const full = path.join(dir, f);
       let st;
       try { st = fs.statSync(full); } catch (_) { continue; } // jeden stat zamiast trzech
-      const { title, videoId } = parseDownloadName(f);
-      out.push({ title, videoId, file: full, size: st.size, mtime: st.mtimeMs, url: pathToFileURL(full).href });
+      const parsed = parseDownloadName(f);
+      const tags = parseId3(full);
+      const tlen = Number(tags.tlen);
+      const duration = Number.isFinite(tlen) && tlen > 0 ? Math.round(tlen > 10000 ? tlen / 1000 : tlen) : 0;
+      out.push({
+        title: tags.title || parsed.title,
+        videoId: parsed.videoId,
+        artist: tags.artist || tags.albumArtist || '',
+        album: tags.album || '',
+        duration,
+        file: full,
+        size: st.size,
+        mtime: st.mtimeMs,
+        url: pathToFileURL(full).href,
+      });
     }
     return out.sort((a, b) => b.mtime - a.mtime);
   };
@@ -616,4 +699,4 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
   };
 };
 
-module.exports._internals = { polishStreamError, ytdlpErrorText, pickAudioUrl, parseDownloadName };
+module.exports._internals = { polishStreamError, ytdlpErrorText, pickAudioUrl, parseDownloadName, parseId3 };

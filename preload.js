@@ -30,6 +30,13 @@ contextBridge.exposeInMainWorld('ytmusic', {
   discordPresence: (data) => ipcRenderer.send('discord:presence', data),
   discordGetConfig: () => ipcRenderer.invoke('discord:get-config'),
   discordSetConfig: (cfg) => ipcRenderer.invoke('discord:set-config', cfg),
+  lastfmGetStatus: () => ipcRenderer.invoke('lastfm:get-status'),
+  lastfmSetConfig: (cfg) => ipcRenderer.invoke('lastfm:set-config', cfg),
+  lastfmConnect: () => ipcRenderer.invoke('lastfm:connect'),
+  lastfmDisconnect: () => ipcRenderer.invoke('lastfm:disconnect'),
+  lastfmNowPlaying: (data) => ipcRenderer.send('lastfm:now-playing', data),
+  lastfmScrobble: (data) => ipcRenderer.invoke('lastfm:scrobble', data),
+  lastfmFlush: () => ipcRenderer.invoke('lastfm:flush'),
   npUpdate: (data) => ipcRenderer.send('np:update', data),
   npSetEnabled: (on) => ipcRenderer.invoke('np:set-enabled', on),
   npGetConfig: () => ipcRenderer.invoke('np:get-config'),
@@ -50,6 +57,8 @@ contextBridge.exposeInMainWorld('ytmusic', {
     setAlwaysOnTop: (on) => ipcRenderer.invoke('win:set-always-on-top', on),
     getAlwaysOnTop: () => ipcRenderer.invoke('win:get-always-on-top'),
     onMaxState: (callback) => ipcRenderer.on('win:max-state', (_event, maximized) => callback(maximized)),
+    updateThumbar: (state) => ipcRenderer.send('win:thumbar-state', state),
+    onThumbarCommand: (callback) => ipcRenderer.on('win:thumbar-command', (_event, cmd) => callback(cmd)),
   },
   update: {
     onEvent: (callback) => ipcRenderer.on('update:event', (_event, state) => callback(state)),
@@ -63,6 +72,11 @@ contextBridge.exposeInMainWorld('ytmusic', {
     update: (state) => ipcRenderer.send('mini:state', state),
     onCommand: (callback) => ipcRenderer.on('mini:command', (_event, cmd) => callback(cmd)),
     onOpenState: (callback) => ipcRenderer.on('mini:open-state', (_event, open) => callback(open)),
+  },
+  overlay: {
+    update: (state) => ipcRenderer.send('overlay:state', state),
+    setShortcut: (accel) => ipcRenderer.invoke('overlay:set-shortcut', accel),
+    getStatus: () => ipcRenderer.invoke('overlay:get-status'),
   },
   // mody tła — motywy kolorystyczne (.json) i animacje (.js)
   mods: {

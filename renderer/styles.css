@@ -913,6 +913,10 @@ textarea.set-input{resize:vertical;min-height:70px;font-family:inherit;line-heig
 .set-actions{margin-top:14px}
 .set-status{font-size:12px;color:var(--muted)}
 .set-status.ok{color:var(--success);text-shadow:0 0 10px rgba(var(--success-rgb),.4)}
+.set-status.err{color:var(--danger);text-shadow:0 0 10px rgba(var(--danger-rgb),.35)}
+.set-msg{margin-top:10px;margin-bottom:0}
+.set-msg.err{color:var(--danger)}
+.btn:disabled{opacity:.5;pointer-events:none;filter:grayscale(.3)}
 .set-range{width:100%;margin-top:8px;accent-color:var(--blue);cursor:pointer}
 .set-color{
   width:42px;height:30px;padding:2px;border-radius:8px;cursor:pointer;

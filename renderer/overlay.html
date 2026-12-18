@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bluetube overlay</title>
+  <link rel="stylesheet" href="overlay.css" />
+  <script src="settings.js"></script>
+  <script src="i18n.js"></script>
+</head>
+<body>
+  <div class="overlay">
+    <img id="art" class="art" src="icon.png" alt="" />
+    <div class="body">
+      <div class="meta">
+        <strong id="title"></strong>
+        <small id="artist"></small>
+      </div>
+      <div class="progress"><div id="fill" class="fill"></div></div>
+      <div class="time" id="time">0:00 / 0:00</div>
+    </div>
+  </div>
+  <script src="lib/format.js"></script>
+  <script src="overlay.js"></script>
+</body>
+</html>
