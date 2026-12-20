@@ -12,7 +12,10 @@ const execFileAsync = promisify(execFile);
 
 const STREAM_TTL_MS = 5 * 60 * 60 * 1000;
 const STREAM_CACHE_MAX = 120;
-const FAIL_COOLDOWN_MS = 20000;
+const FAIL_COOLDOWN_MS = 5000;
+// błędy sieciowe są chwilowe — nie blokujemy nimi utworu na stałe
+const TRANSIENT_ERROR_RE = /timeout|timed out|nie odpowiedział na czas|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|getaddrinfo|network|fetch failed|socket|aborted/i;
+const STREAM_TOTAL_TIMEOUT_MS = 30000;
 const VIDEO_ID_RE = /^[\w-]{11}$/;
 
 const BIN_DIRS = [path.join(process.resourcesPath || '', 'bin'), path.join(__dirname, '..', 'vendor', 'bin')];
@@ -33,6 +36,9 @@ const polishStreamError = (text) => {
   }
   if (/timed? ?out|ETIMEDOUT|ESOCKETTIMEDOUT|killed/i.test(msg)) {
     return 'YouTube nie odpowiedział na czas. Spróbuj ponownie.';
+  }
+  if (/Unable to download webpage|Failed to resolve|getaddrinfo|ECONN|ENOTFOUND|network|Connection reset|Remote end closed/i.test(msg)) {
+    return 'Nie udało się połączyć z YouTube. Sprawdź połączenie z internetem i spróbuj ponownie.';
   }
   if (/JavaScript runtime|JS runtime|ejs/i.test(msg)) {
     return 'Brak runtime JavaScript dla yt-dlp. Zainstaluj Node.js 22+ i spróbuj ponownie.';
@@ -255,9 +261,10 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
     ...jsRuntimeArgs(),
     '--no-playlist',
     '--no-warnings',
-    // krótki socket-timeout: zawieszony request kończy się błędem, a nie wisi do timeoutu procesu
-    '--socket-timeout', '10',
-    '--retries', '1',
+    // na słabym łączu (ok. 1 Mb/s) 10 s ucinało poprawne odpowiedzi — 20 s z ponowieniami
+    '--socket-timeout', '20',
+    '--retries', '3',
+    '--extractor-retries', '2',
   ];
 
   const runYtDlp = (args, videoId, extraArgs = [], useCookies = true) => new Promise((resolve, reject) => {
@@ -319,22 +326,26 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
      krótkim żądaniem zanim oddamy go do odtwarzacza. 200/206 = gra. */
   const isPlayableUrl = async (url) => {
     if (!url || !/^https:\/\//.test(url)) return false;
-    try {
-      const res = await net.fetch(url, {
-        headers: { Range: 'bytes=0-1' },
-        signal: AbortSignal.timeout(5000),
-      });
-      return res.ok;
-    } catch (_) {
-      return false;
+    // jedno ponowienie tylko dla błędu sieci / 429 / 5xx; 4xx oznacza wygasły adres
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await net.fetch(url, {
+          headers: { Range: 'bytes=0-1' },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (res.ok) return true;
+        if (res.status >= 400 && res.status < 500 && res.status !== 429) return false;
+      } catch (_) {}
     }
+    return false;
   };
 
-  const streamViaApi = async (videoId, maxAbr) => {
+  const streamViaApi = async (videoId, maxAbr, signal) => {
     if (!getClient) return '';
     try {
       const client = await getClient();
-      const song = await client.getSong(videoId);
+      const opts = signal ? { signal } : { signal: AbortSignal.timeout(15000) };
+      const song = await client.getSong(videoId, opts);
       const url = pickAudioUrl(song, maxAbr);
       if (!url) return '';
       return (await isPlayableUrl(url)) ? url : '';
@@ -343,7 +354,7 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
     }
   };
 
-  const streamViaYtDlp = async (videoId, maxAbr, extraArgs, useCookies, timeoutMs) => {
+  const streamViaYtDlp = async (videoId, maxAbr, extraArgs, useCookies, timeoutMs, signal) => {
     const watchUrl = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
     const { cmd, prefix } = ytdlpBase();
     const cookieAuth = useCookies ? cookieArgs() : null;
@@ -351,6 +362,7 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
     try {
       const { stdout } = await execFileAsync(cmd, [...prefix, ...extraArgs, ...baseArgs(), ...(cookieAuth?.args || []), '-g', '-f', audioFormatSelector(maxAbr), watchUrl], {
         timeout: timeoutMs,
+        signal,
         maxBuffer: 1024 * 1024,
         windowsHide: true,
         env: { ...process.env, ...(rt?.env || {}) },
@@ -365,12 +377,12 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
     }
   };
 
-  // kolejność: najszybsze i najpewniejsze źródło najpierw; każda próba ma własny timeout
+  // krótsze próby: jeden zawieszony klient nie może blokować utworu przez minutę
   const STREAM_ATTEMPTS = [
-    { extra: [], cookies: true, timeoutMs: 30000 },
-    { extra: ['--extractor-args', 'youtube:player_client=tv,web_safari,web'], cookies: true, timeoutMs: 20000 },
-    { extra: [], cookies: false, timeoutMs: 20000 },
-    { extra: ['--extractor-args', 'youtube:player_client=android'], cookies: true, timeoutMs: 20000 },
+    { extra: [], cookies: true, timeoutMs: 15000 },
+    { extra: ['--extractor-args', 'youtube:player_client=tv,web_safari,web'], cookies: true, timeoutMs: 12000 },
+    { extra: [], cookies: false, timeoutMs: 12000 },
+    { extra: ['--extractor-args', 'youtube:player_client=android'], cookies: true, timeoutMs: 12000 },
   ];
 
   const resolveStreamUrl = async (videoId, requestedAbr = null) => {
@@ -389,45 +401,83 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
     if (inflight.has(key)) return inflight.get(key);
 
     const task = (async () => {
-      // 1) yt-dlp — po naprawie runtime'u JS to najpewniejsze źródło audio,
-      //    a prefetch i tak pobiera adres zanim utwór się zacznie
+      // yt-dlp i API ruszają równolegle — wygrywa pierwszy poprawny adres,
+      // przegrany proces jest ubijany, żeby nie zabierał pasma na wolnym łączu
       const errors = [];
-      let apiTried = false;
-      const tryApi = async () => {
-        apiTried = true;
-        const apiUrl = await streamViaApi(videoId, maxAbr);
-        if (apiUrl) { cacheStream(videoId, maxAbr, apiUrl); failures.delete(key); }
-        return apiUrl;
+      const controllers = new Set();
+      let settled = false;
+      let resolveRace;
+      const race = new Promise((resolve) => { resolveRace = resolve; });
+      const abortAll = () => {
+        for (const c of controllers) { try { c.abort(); } catch (_) {} }
+        controllers.clear();
       };
-      for (let i = 0; i < STREAM_ATTEMPTS.length; i++) {
-        const attempt = STREAM_ATTEMPTS[i];
-        try {
-          const url = await streamViaYtDlp(videoId, maxAbr, attempt.extra, attempt.cookies, attempt.timeoutMs);
+      const accept = (url) => {
+        if (!url) return '';
+        if (!settled) {
           cacheStream(videoId, maxAbr, url);
           failures.delete(key);
-          return url;
-        } catch (err) {
-          errors.push(err);
-          // po pierwszej porażce yt-dlpa od razu sprawdzamy szybkie API,
-          // zamiast kazać użytkownikowi czekać na wszystkie kolejne próby
-          if (i === 0) {
-            const apiUrl = await tryApi();
-            if (apiUrl) return apiUrl;
+        }
+        return url;
+      };
+      let pending = 2;
+      const settle = (url) => {
+        if (settled) return;
+        if (url) { settled = true; resolveRace(url); return; }
+        if (--pending === 0) { settled = true; resolveRace(''); }
+      };
+      const apiController = new AbortController();
+      controllers.add(apiController);
+      const apiTask = (async () => {
+        try {
+          const url = await streamViaApi(videoId, maxAbr, apiController.signal);
+          controllers.delete(apiController);
+          return settle(accept(url));
+        } catch (_) {
+          controllers.delete(apiController);
+          settle('');
+        }
+      })();
+      const ytDlpTask = (async () => {
+        for (const attempt of STREAM_ATTEMPTS) {
+          if (settled) return settle('');
+          const controller = new AbortController();
+          controllers.add(controller);
+          try {
+            const url = await streamViaYtDlp(videoId, maxAbr, attempt.extra, attempt.cookies, attempt.timeoutMs, controller.signal);
+            controllers.delete(controller);
+            if (settled) return settle('');
+            return settle(accept(url));
+          } catch (err) {
+            controllers.delete(controller);
+            errors.push(err);
+            if (settled) return settle('');
           }
         }
-      }
-
-      // 2) ostatnia szansa: adres z API YT Music (sprawdzony jednym żądaniem)
-      if (!apiTried) {
-        const apiUrl = await tryApi();
-        if (apiUrl) return apiUrl;
-      }
+        return settle('');
+      })();
+      const deadline = setTimeout(() => {
+        if (settled) return;
+        errors.push(new Error('timeout — YouTube nie odpowiedział na czas'));
+        settled = true;
+        abortAll();
+        resolveRace('');
+      }, STREAM_TOTAL_TIMEOUT_MS);
+      if (typeof deadline.unref === 'function') deadline.unref();
+      const winner = await race;
+      clearTimeout(deadline);
+      settled = true;
+      abortAll();
+      if (winner) return winner;
       // komunikat: pierwszy błąd jest zwykle najbliższy prawdy, ale format-error słabszy
       const isFormat = (e) => /format is not available|Requested format|Brak dostępnego formatu/i.test(e?.message || '');
       const best = errors.find((e) => !isFormat(e)) || errors[0] || new Error('yt-dlp nie zwrócił adresu audio');
       const message = polishStreamError(best.message);
-      failures.set(key, { at: Date.now(), error: message });
-      if (failures.size > 200) failures.delete(failures.keys().next().value);
+      // chwilowy brak sieci nie może blokować utworu przez kolejne próby
+      if (!TRANSIENT_ERROR_RE.test(String(best.message || ''))) {
+        failures.set(key, { at: Date.now(), error: message });
+        if (failures.size > 200) failures.delete(failures.keys().next().value);
+      }
       const wrapped = new Error(message);
       wrapped.cause = best;
       throw wrapped;
