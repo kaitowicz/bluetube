@@ -15,7 +15,7 @@ const STREAM_CACHE_MAX = 120;
 const FAIL_COOLDOWN_MS = 5000;
 // błędy sieciowe są chwilowe — nie blokujemy nimi utworu na stałe
 const TRANSIENT_ERROR_RE = /timeout|timed out|nie odpowiedział na czas|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|getaddrinfo|network|fetch failed|socket|aborted/i;
-const STREAM_TOTAL_TIMEOUT_MS = 30000;
+const STREAM_TOTAL_TIMEOUT_MS = 150000;
 const VIDEO_ID_RE = /^[\w-]{11}$/;
 
 const BIN_DIRS = [path.join(process.resourcesPath || '', 'bin'), path.join(__dirname, '..', 'vendor', 'bin')];
@@ -261,10 +261,11 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
     ...jsRuntimeArgs(),
     '--no-playlist',
     '--no-warnings',
-    // na słabym łączu (ok. 1 Mb/s) 10 s ucinało poprawne odpowiedzi — 20 s z ponowieniami
-    '--socket-timeout', '20',
-    '--retries', '3',
-    '--extractor-retries', '2',
+    // na słabym łączu (ok. 0,5–1 Mb/s) strona i skrypt player YouTube czytają się 20–60 s
+    // — krótszy limit przerywał poprawne pobieranie ("Read timed out"), więc 60 s i mało ponowień
+    '--socket-timeout', '60',
+    '--retries', '2',
+    '--extractor-retries', '1',
   ];
 
   const runYtDlp = (args, videoId, extraArgs = [], useCookies = true) => new Promise((resolve, reject) => {
@@ -377,12 +378,13 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
     }
   };
 
-  // krótsze próby: jeden zawieszony klient nie może blokować utworu przez minutę
+  // Szybka ścieżka: klient android bez ciasteczek i bez pobierania dużej strony watch
+  // (player_skip) — zwraca adres w kilkanaście sekund nawet na wąskim łączu.
+  // Wolna ścieżka (z ciasteczkami, web_music/tv) jest tylko zapasem.
+  const FAST_YOUTUBE_ARGS = ['--extractor-args', 'youtube:player_skip=webpage,configs;player_client=android'];
   const STREAM_ATTEMPTS = [
-    { extra: [], cookies: true, timeoutMs: 15000 },
-    { extra: ['--extractor-args', 'youtube:player_client=tv,web_safari,web'], cookies: true, timeoutMs: 12000 },
-    { extra: [], cookies: false, timeoutMs: 12000 },
-    { extra: ['--extractor-args', 'youtube:player_client=android'], cookies: true, timeoutMs: 12000 },
+    { extra: FAST_YOUTUBE_ARGS, cookies: false, timeoutMs: 20000 },
+    { extra: ['--extractor-args', 'youtube:player_skip=webpage,configs;player_client=web_music,tv'], cookies: true, timeoutMs: 120000 },
   ];
 
   const resolveStreamUrl = async (videoId, requestedAbr = null) => {
@@ -590,15 +592,14 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
       // 1) surowe audio do katalogu temp — stamtąd nie zostaje nic w Music
       const dlArgs = ['--newline', '-f', 'bestaudio/best', '-o', path.join(tmpDir, 'audio.%(ext)s'), url];
       const isFormatError = (e) => /format is not available|Brak dostępnego formatu/i.test(e?.message || '');
+      // szybka ścieżka (android, bez ciasteczek) najpierw; wolna z ciasteczkami tylko w zapasie
       try {
-        await runYtDlp(dlArgs, videoId);
-      } catch (e) {
-        if (!isFormatError(e)) throw e;
-        // część utworów ma puste formaty dla domyślnych klientów — android client zwraca audio
+        await runYtDlp(dlArgs, videoId, FAST_YOUTUBE_ARGS, false);
+      } catch (fastErr) {
         try {
-          await runYtDlp(dlArgs, videoId, ['--extractor-args', 'youtube:player_client=android']);
-        } catch (e2) {
-          if (!isFormatError(e2)) throw e2;
+          await runYtDlp(dlArgs, videoId);
+        } catch (e) {
+          if (!isFormatError(e)) throw e;
           // z ciasteczkami YouTube czasem zwraca tylko formaty DRM — próbujemy bez nich
           await runYtDlp(dlArgs, videoId, [], false);
         }
