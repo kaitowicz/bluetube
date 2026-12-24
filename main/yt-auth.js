@@ -42,6 +42,11 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
     try { fs.unlinkSync(accountInfoFile()); } catch (_) {}
   };
 
+  // diagnostyka logowania do pliku — Google bywa kapryśne, a błędy i tak są połykane
+  const loginLog = (msg) => {
+    try { fs.appendFileSync(path.join(userData(), 'login-debug.log'), `${new Date().toISOString()} ${msg}\n`); } catch (_) {}
+  };
+
   /* ---------- plik logowania (account.json) ---------- */
   const readAuthFile = () => {
     if (!fs.existsSync(authFile())) return null;
@@ -309,7 +314,7 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
       await prepareApiSession(headers.cookie);
       const yt = new YTMusic({ auth: headers, ...clientOptions(visitorData) });
       const account = await yt.getAccountInfo({ signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS) });
-      if (!account || typeof account !== 'object') return false;
+      if (!account || typeof account !== 'object') { loginLog('completeLogin: getAccountInfo puste'); return false; }
       currentAccount = account;
       fs.writeFileSync(authFile(), JSON.stringify(headers));
       writeAccountCache(currentAccount);
@@ -317,7 +322,8 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
       stopLoginWatch();
       sendToMain?.('yt:account-ready', currentAccount);
       return true;
-    } catch (_) {
+    } catch (err) {
+      loginLog(`completeLogin error: ${err?.message || err}`);
       return false;
     } finally {
       loginBusy = false;
@@ -484,24 +490,42 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
     }
 
     let cdpSession = null;
+    let cdpTargetId = null;
+    // sesja CDP jest ważna tylko dla jednego targetu — jeśli strona się zamknie
+    // albo sign-in przeniesie się w nową kartę, trzeba podepnąć się ponownie
+    const ensureCdpPage = async () => {
+      const { targetInfos } = await browserCdp.send('Target.getTargets');
+      const page = (targetInfos || []).find((t) => t.type === 'page' && t.url && !t.url.startsWith('chrome'));
+      if (!page) return false;
+      if (cdpSession && cdpTargetId === page.targetId) return true;
+      try { await browserCdp.send('Target.detachFromTarget', { sessionId: cdpSession }); } catch (_) {}
+      const att = await browserCdp.send('Target.attachToTarget', { targetId: page.targetId, flatten: true });
+      cdpSession = att.sessionId;
+      cdpTargetId = page.targetId;
+      await browserCdp.send('Network.enable', {}, cdpSession);
+      return true;
+    };
+    let loggedCookiesOnce = false;
     const pollCookies = async () => {
       if (browserChild !== child || !browserCdp) return;
       if (loginBusy) return;
       try {
-        if (!cdpSession) {
-          const { targetInfos } = await browserCdp.send('Target.getTargets');
-          const page = (targetInfos || []).find((t) => t.type === 'page');
-          if (!page) return;
-          const att = await browserCdp.send('Target.attachToTarget', { targetId: page.targetId, flatten: true });
-          cdpSession = att.sessionId;
-          await browserCdp.send('Network.enable', {}, cdpSession);
-        }
+        if (!(await ensureCdpPage())) return;
         const { cookies } = await browserCdp.send('Network.getAllCookies', {}, cdpSession);
         const headers = headersFromCdpCookies(cookies);
         if (!headers) return;
+        if (!loggedCookiesOnce) {
+          loggedCookiesOnce = true;
+          loginLog(`cookies: ${(cookies || []).length} total; header names: ${Object.keys(headers).join(',')}; cookie len ${headers.cookie.length}; hasSAPISID=${headers.cookie.includes('SAPISID')} hasLOGIN=${headers.cookie.includes('LOGIN_INFO')}`);
+        }
         if (!headers.cookie.includes('SAPISID') && !headers.cookie.includes('LOGIN_INFO')) return;
-        await completeLogin(headers);
-      } catch (_) {}
+        const ok = await completeLogin(headers);
+        loginLog(`completeLogin -> ${ok}`);
+      } catch (err) {
+        cdpSession = null;
+        cdpTargetId = null;
+        loginLog(`poll error: ${err?.message || err}`);
+      }
     };
     loginPollTimer = setInterval(pollCookies, 1200);
     setTimeout(pollCookies, 1500);
