@@ -203,11 +203,62 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
     clientPromise = Promise.resolve(instance);
   };
 
+  /* ---------- dane konta ---------- */
+  // YouTube co chwilę przebudowuje account_menu — raz odpowiedź była w
+  // actions[0].openPopupAction.popup.multiPageMenuRenderer, innym razem sam
+  // renderer wraca na top-level. Szukamy nagłówka konta na dowolnej głębokości.
+  const findDeep = (node, key) => {
+    if (!node || typeof node !== 'object') return undefined;
+    if (Object.prototype.hasOwnProperty.call(node, key)) return node[key];
+    for (const value of Object.values(node)) {
+      const found = findDeep(value, key);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  const runsText = (runs) => {
+    if (typeof runs === 'string') return runs;
+    return Array.isArray(runs?.runs) ? runs.runs.map((r) => r?.text || '').join('') : '';
+  };
+  const bestThumb = (t) => {
+    const list = t?.thumbnails || [];
+    return list.slice().sort((a, b) => (b.width || 0) - (a.width || 0))[0]?.url || '';
+  };
+  const accountInfoFromMenu = (data) => {
+    let header = findDeep(data, 'activeAccountHeaderRenderer');
+    if (!header || typeof header !== 'object') {
+      // struktura bez nagłówka — próbujemy złapać pola po ich kluczach
+      header = {
+        accountName: findDeep(data, 'accountName'),
+        channelHandle: findDeep(data, 'channelHandle'),
+        accountPhoto: findDeep(data, 'accountPhoto'),
+      };
+    }
+    const info = {
+      accountName: runsText(header.accountName),
+      channelHandle: runsText(header.channelHandle),
+      accountPhotoUrl: bestThumb(header.accountPhoto),
+    };
+    return info.accountName || info.channelHandle || info.accountPhotoUrl ? info : null;
+  };
+  const getAccountInfoSafe = async (yt, signal) => {
+    try {
+      const info = await yt.getAccountInfo({ signal });
+      if (info && typeof info === 'object') return info;
+    } catch (_) {}
+    try {
+      const data = await yt.request('account/account_menu', {}, { signal });
+      return accountInfoFromMenu(data);
+    } catch (_) {
+      return null;
+    }
+  };
+
   /* ---------- pobieranie danych konta ---------- */
   const fetchAccountSafe = async () => {
     try {
       const yt = await client();
-      const account = await yt.getAccountInfo({ signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS) });
+      const account = await getAccountInfoSafe(yt, AbortSignal.timeout(ACCOUNT_TIMEOUT_MS));
       if (account && typeof account === 'object') {
         currentAccount = account;
         writeAccountCache(account);
@@ -222,7 +273,7 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
     accountRefreshPromise = (async () => {
       try {
         const yt = await client();
-        const account = await yt.getAccountInfo({ signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS) });
+        const account = await getAccountInfoSafe(yt, AbortSignal.timeout(ACCOUNT_TIMEOUT_MS));
         if (!account || (!account.accountName && !account.name)) return;
         const previous = readAccountCache()?.account || currentAccount;
         currentAccount = account;
@@ -313,7 +364,7 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
       const visitorData = await getVisitorData();
       await prepareApiSession(headers.cookie);
       const yt = new YTMusic({ auth: headers, ...clientOptions(visitorData) });
-      const account = await yt.getAccountInfo({ signal: AbortSignal.timeout(ACCOUNT_TIMEOUT_MS) });
+      const account = await getAccountInfoSafe(yt, AbortSignal.timeout(ACCOUNT_TIMEOUT_MS));
       if (!account || typeof account !== 'object') { loginLog('completeLogin: getAccountInfo puste'); return false; }
       currentAccount = account;
       fs.writeFileSync(authFile(), JSON.stringify(headers));
