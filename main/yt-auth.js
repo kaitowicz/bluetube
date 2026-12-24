@@ -437,6 +437,9 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
     const args = [
       `--user-data-dir=${profileDir}`,
       '--remote-debugging-port=0',
+      // sam port debugowania ustawia navigator.webdriver=true, a Google odrzuca
+      // wtedy logowanie ("Ta przeglądarka lub aplikacja może nie być bezpieczna")
+      '--disable-blink-features=AutomationControlled',
       '--no-first-run',
       '--no-default-browser-check',
       '--window-size=520,760',
