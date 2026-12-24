@@ -2,9 +2,7 @@
 /* bluetube music — konto YouTube Music: visitorData, klient YTMusic, logowanie cookie */
 
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
 
 // UA musi pasować do wersji Chromium w Electronie — inaczej Google potrafi
 // zawieszać logowanie i odrzucać ciasteczka sesji.
@@ -139,6 +137,8 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
     if (!cookies || typeof cookies.set !== 'function') return;
     await clearApiSessionCookies();
     if (!cookieHeader) return;
+    let setOk = 0;
+    let setFail = 0;
     for (const part of String(cookieHeader).split(';')) {
       const trimmed = part.trim();
       const eq = trimmed.indexOf('=');
@@ -147,8 +147,13 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
       const value = trimmed.slice(eq + 1);
       try {
         await cookies.set({ url: 'https://music.youtube.com/', domain: '.youtube.com', path: '/', secure: true, httpOnly: true, name, value });
-      } catch (_) {}
+        setOk += 1;
+      } catch (err) {
+        setFail += 1;
+        if (setFail <= 3) loginLog(`cookie set fail ${name}: ${err?.message || err}`);
+      }
     }
+    loginLog(`prepareApiSession: ${setOk} ok, ${setFail} fail`);
   };
 
   /* ---------- klient ---------- */
@@ -241,6 +246,7 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
     };
     return info.accountName || info.channelHandle || info.accountPhotoUrl ? info : null;
   };
+  let menuShapeLogged = false;
   const getAccountInfoSafe = async (yt, signal) => {
     try {
       const info = await yt.getAccountInfo({ signal });
@@ -248,8 +254,18 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
     } catch (_) {}
     try {
       const data = await yt.request('account/account_menu', {}, { signal });
+      if (!menuShapeLogged) {
+        menuShapeLogged = true;
+        const raw = JSON.stringify(data);
+        loginLog(`account_menu keys: ${Object.keys(data || {}).join(',')} | has accountName=${raw.includes('accountName')} activeHeader=${raw.includes('activeAccountHeaderRenderer')} len=${raw.length}`);
+        try { fs.writeFileSync(path.join(userData(), 'account-menu-dump.json'), raw.slice(0, 200000)); } catch (_) {}
+      }
       return accountInfoFromMenu(data);
-    } catch (_) {
+    } catch (err) {
+      if (!menuShapeLogged) {
+        menuShapeLogged = true;
+        loginLog(`account_menu error: ${err?.message || err}`);
+      }
       return null;
     }
   };
@@ -296,59 +312,80 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
   const LOGIN_PARTITION = 'persist:login';
   let loginSession = null;
   let loginWindow = null;
-  let loginCookieHandler = null;
   let loginBusy = false;
   let loginPollTimer = null;
 
-  // osobna sesja dla okna logowania — zawsze czyste logowanie Google,
-  // bez zapamiętanych kont i innych danych logowania
+  // sesja logowania na osobnej, trwałej partycji — ciastka Google zostają
+  // między uruchomieniami i potrafią odświeżyć sesję bez hasła
   const getLoginSession = () => {
     if (!loginSession) {
       loginSession = session.fromPartition(LOGIN_PARTITION);
-      // Sam nagłówek User-Agent nie wystarcza: w JS strony navigator.userAgent
-      // nadal zawierał "Electron/...", a Google blokuje wtedy logowanie
-      // ("Ta przeglądarka lub aplikacja może nie być bezpieczna").
-      loginSession.setUserAgent?.(LOGIN_UA);
-      loginSession.webRequest.onBeforeSendHeaders((details, callback) => {
-        callback({ requestHeaders: { ...details.requestHeaders, 'User-Agent': LOGIN_UA } });
-      });
+      // Bez nadawania User-Agent: Wavy loguje się do Google w czystym
+      // Electronowym UA i Google to przepuszcza. Podmieniony UA w nagłówku
+      // przy Electronowym navigator.userAgent to niespójność, na której
+      // Google wywala logowanie ("Ta przeglądarka lub aplikacja może nie
+      // być bezpieczna").
     }
     return loginSession;
   };
 
   const stopLoginWatch = () => {
     if (loginPollTimer) { clearInterval(loginPollTimer); loginPollTimer = null; }
-    if (loginCookieHandler && loginSession) {
-      loginSession.cookies.removeListener('changed', loginCookieHandler);
-      loginCookieHandler = null;
-    }
     if (loginWindow && !loginWindow.isDestroyed()) loginWindow.close();
     loginWindow = null;
-    if (browserChild || browserCdp || browserProfileDir) closeBrowser();
     loginBusy = false;
   };
 
   const openLogin = async () => {
-    if (browserChild) {
-      sendToMain?.('yt:login-state', { state: 'waiting' });
-      return true;
-    }
     if (loginWindow && !loginWindow.isDestroyed()) {
       loginWindow.focus();
       return true;
     }
-    const exe = findSystemBrowser();
-    if (exe) return openBrowserLogin(exe);
-    return openElectronLogin();
+    const ls = getLoginSession();
+    loginWindow = new BrowserWindow({
+      width: 460,
+      height: 640,
+      parent: getMainWindow?.() || undefined,
+      modal: true,
+      title: 'Zaloguj się — bluetube music',
+      icon: path.join(__dirname, '..', 'icon.ico'),
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, session: ls },
+    });
+    loginWindow.setMenuBarVisibility(false);
+    loginWindow.webContents.setWindowOpenHandler(({ url }) => {
+      try {
+        if (/^https?:$/.test(new URL(url).protocol)) shell.openExternal(url);
+      } catch (_) {}
+      return { action: 'deny' };
+    });
+    loginWindow.on('closed', () => {
+      if (loginPollTimer) { clearInterval(loginPollTimer); loginPollTimer = null; }
+      loginWindow = null;
+      loginBusy = false;
+      sendToMain?.('yt:login-state', { state: 'idle' });
+    });
+    // Partycja zostaje trwała: zapamiętane ciastka Google mogą odświeżyć
+    // sesję bez wpisywania hasła. Strona music.youtube.com sama przekieruje
+    // na logowanie Google, a po zalogowaniu zapisze ciastka YouTube —
+    // polling zbiera je, a completeLogin sprawdza, czy API je przyjmuje.
+    loginPollTimer = setInterval(() => { if (loginWindow && !loginWindow.isDestroyed()) tryFinishLogin(); }, 1500);
+    loginWindow.loadURL('https://music.youtube.com/').catch(() => {});
+    sendToMain?.('yt:login-state', { state: 'waiting' });
+    return true;
   };
 
   const authHeadersFromCookies = async () => {
     const ls = getLoginSession();
     const ytCookies = (await ls.cookies.get({ domain: 'youtube.com' })).map((c) => `${c.name}=${c.value}`);
-    const googleCookies = (await ls.cookies.get({ domain: 'google.com' })).map((c) => `${c.name}=${c.value}`);
-    const seen = new Set(ytCookies.map((part) => part.split('=')[0]));
+    const seen = new Set();
+    const uniq = ytCookies.filter((part) => {
+      const name = part.split('=')[0];
+      if (seen.has(name)) return false;
+      seen.add(name);
+      return true;
+    });
     return {
-      cookie: [...ytCookies, ...googleCookies.filter((part) => !seen.has(part.split('=')[0]))].join('; '),
+      cookie: sanitizeAuthCookie(uniq.join('; ')),
       'user-agent': LOGIN_UA,
       origin: 'https://music.youtube.com',
       referer: 'https://music.youtube.com/',
@@ -363,7 +400,10 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
       if (!headers.cookie.includes('SAPISID') && !headers.cookie.includes('LOGIN_INFO')) return false;
       const visitorData = await getVisitorData();
       await prepareApiSession(headers.cookie);
-      const yt = new YTMusic({ auth: headers, ...clientOptions(visitorData) });
+      const yt = new YTMusic({
+        auth: headers,
+        ...clientOptions(visitorData),
+      });
       const account = await getAccountInfoSafe(yt, AbortSignal.timeout(ACCOUNT_TIMEOUT_MS));
       if (!account || typeof account !== 'object') { loginLog('completeLogin: getAccountInfo puste'); return false; }
       currentAccount = account;
@@ -388,261 +428,16 @@ module.exports = function createYtAuth({ app, net, session, shell, BrowserWindow
     return completeLogin(headers);
   };
 
-  /* ---------- logowanie w normalnej przeglądarce (Chrome/Edge) ----------
-     Google blokuje okno Electrona ("Ta przeglądarka lub aplikacja może nie
-     być bezpieczna"). Dlatego otwieramy prawdziwą przeglądarkę z osobnym,
-     tymczasowym profilem i portem debugowania. Po zalogowaniu czytamy z niej
-     ciasteczka sesji (już odszyfrowane) i przenosimy je do programu. */
-  const findSystemBrowser = () => {
-    const pf = process.env.PROGRAMFILES || 'C:\\Program Files';
-    const pf86 = process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)';
-    const local = process.env.LOCALAPPDATA || '';
-    const list = process.platform === 'win32'
-      ? [
-          path.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-          path.join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-          path.join(local, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-          path.join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-          path.join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-          path.join(local, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-        ]
-      : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/google-chrome-stable'];
-    return list.find((p) => { try { return fs.existsSync(p); } catch (_) { return false; } }) || null;
-  };
-
-  let browserChild = null;
-  let browserCdp = null;
-  let browserProfileDir = null;
-
-  const removeBrowserProfile = () => {
-    if (!browserProfileDir) return;
-    const dir = browserProfileDir;
-    browserProfileDir = null;
-    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
-  };
-
-  const closeBrowser = () => {
-    try { browserCdp?.close?.(); } catch (_) {}
-    browserCdp = null;
-    const child = browserChild;
-    browserChild = null;
-    if (child) {
-      try { child.kill(); } catch (_) {}
-      setTimeout(removeBrowserProfile, 1200);
-    } else {
-      removeBrowserProfile();
-    }
-  };
-
-  const connectCdp = (wsUrl) => new Promise((resolve, reject) => {
-    if (typeof WebSocket !== 'function') { reject(new Error('brak WebSocket')); return; }
-    let ws;
-    try { ws = new WebSocket(wsUrl); } catch (e) { reject(e); return; }
-    let seq = 0;
-    const pending = new Map();
-    const timer = setTimeout(() => { try { ws.close(); } catch (_) {} reject(new Error('CDP timeout')); }, 5000);
-    ws.onopen = () => {
-      clearTimeout(timer);
-      resolve({
-        send: (method, params, sessionId) => new Promise((res, rej) => {
-          const id = ++seq;
-          pending.set(id, { res, rej });
-          try { ws.send(JSON.stringify({ id, method, params: params || {}, ...(sessionId ? { sessionId } : {}) })); }
-          catch (e) { pending.delete(id); rej(e); }
-        }),
-        close: () => { try { ws.close(); } catch (_) {} },
-      });
-    };
-    ws.onmessage = (ev) => {
-      try {
-        const msg = JSON.parse(typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString('utf8'));
-        if (msg.id && pending.has(msg.id)) {
-          const p = pending.get(msg.id);
-          pending.delete(msg.id);
-          if (msg.error) p.rej(new Error(msg.error.message || 'CDP error'));
-          else p.res(msg.result);
-        }
-      } catch (_) {}
-    };
-    ws.onerror = () => { clearTimeout(timer); reject(new Error('CDP connect')); };
-  });
-
-  const headersFromCdpCookies = (cookies) => {
-    const yt = [];
-    const gg = [];
-    for (const c of cookies || []) {
-      const domain = String(c.domain || '');
-      if (!domain.includes('youtube.com') && !domain.includes('google.com')) continue;
-      const part = `${c.name}=${c.value}`;
-      if (domain.includes('youtube.com')) yt.push(part);
-      else if (!yt.some((x) => x.split('=')[0] === c.name) && !gg.some((x) => x.split('=')[0] === c.name)) gg.push(part);
-    }
-    const cookie = [...yt, ...gg].join('; ');
-    if (!cookie) return null;
-    return {
-      cookie,
-      'user-agent': LOGIN_UA,
-      origin: 'https://music.youtube.com',
-      referer: 'https://music.youtube.com/',
-    };
-  };
-
-  const openBrowserLogin = async (exe) => {
-    const profileDir = path.join(os.tmpdir(), `bluetube-login-${Date.now()}`);
-    fs.mkdirSync(profileDir, { recursive: true });
-    browserProfileDir = profileDir;
-    const args = [
-      `--user-data-dir=${profileDir}`,
-      '--remote-debugging-port=0',
-      // sam port debugowania ustawia navigator.webdriver=true, a Google odrzuca
-      // wtedy logowanie ("Ta przeglądarka lub aplikacja może nie być bezpieczna")
-      '--disable-blink-features=AutomationControlled',
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--window-size=520,760',
-      'https://music.youtube.com/',
-    ];
-    const child = spawn(exe, args, { stdio: 'ignore', windowsHide: false });
-    browserChild = child;
-    sendToMain?.('yt:login-state', { state: 'waiting' });
-
-    child.on('exit', () => {
-      if (browserChild !== child) return;
-      browserChild = null;
-      try { browserCdp?.close?.(); } catch (_) {}
-      browserCdp = null;
-      if (loginPollTimer) { clearInterval(loginPollTimer); loginPollTimer = null; }
-      removeBrowserProfile();
-      sendToMain?.('yt:login-state', { state: 'idle' });
-    });
-
-    // czekamy na port debugowania zapisany przez przeglądarkę
-    const portFile = path.join(profileDir, 'DevToolsActivePort');
-    let portInfo = null;
-    for (let i = 0; i < 100; i++) {
-      if (browserChild !== child) return true;
-      try {
-        const lines = fs.readFileSync(portFile, 'utf8').split(/\r?\n/).filter(Boolean);
-        if (lines[0] && lines[1]) { portInfo = { port: lines[0], wsPath: lines[1] }; break; }
-      } catch (_) {}
-      await new Promise((r) => setTimeout(r, 200));
-    }
-    if (!portInfo) {
-      sendToMain?.('yt:login-state', { state: 'idle' });
-      closeBrowser();
-      return true;
-    }
-    try {
-      browserCdp = await connectCdp(`ws://127.0.0.1:${portInfo.port}${portInfo.wsPath}`);
-    } catch (_) {
-      sendToMain?.('yt:login-state', { state: 'idle' });
-      closeBrowser();
-      return true;
-    }
-
-    let cdpSession = null;
-    let cdpTargetId = null;
-    // sesja CDP jest ważna tylko dla jednego targetu — jeśli strona się zamknie
-    // albo sign-in przeniesie się w nową kartę, trzeba podepnąć się ponownie
-    const ensureCdpPage = async () => {
-      const { targetInfos } = await browserCdp.send('Target.getTargets');
-      const page = (targetInfos || []).find((t) => t.type === 'page' && t.url && !t.url.startsWith('chrome'));
-      if (!page) return false;
-      if (cdpSession && cdpTargetId === page.targetId) return true;
-      try { await browserCdp.send('Target.detachFromTarget', { sessionId: cdpSession }); } catch (_) {}
-      const att = await browserCdp.send('Target.attachToTarget', { targetId: page.targetId, flatten: true });
-      cdpSession = att.sessionId;
-      cdpTargetId = page.targetId;
-      await browserCdp.send('Network.enable', {}, cdpSession);
-      return true;
-    };
-    let loggedCookiesOnce = false;
-    const pollCookies = async () => {
-      if (browserChild !== child || !browserCdp) return;
-      if (loginBusy) return;
-      try {
-        if (!(await ensureCdpPage())) return;
-        const { cookies } = await browserCdp.send('Network.getAllCookies', {}, cdpSession);
-        const headers = headersFromCdpCookies(cookies);
-        if (!headers) return;
-        if (!loggedCookiesOnce) {
-          loggedCookiesOnce = true;
-          loginLog(`cookies: ${(cookies || []).length} total; header names: ${Object.keys(headers).join(',')}; cookie len ${headers.cookie.length}; hasSAPISID=${headers.cookie.includes('SAPISID')} hasLOGIN=${headers.cookie.includes('LOGIN_INFO')}`);
-        }
-        if (!headers.cookie.includes('SAPISID') && !headers.cookie.includes('LOGIN_INFO')) return;
-        const ok = await completeLogin(headers);
-        loginLog(`completeLogin -> ${ok}`);
-      } catch (err) {
-        cdpSession = null;
-        cdpTargetId = null;
-        loginLog(`poll error: ${err?.message || err}`);
-      }
-    };
-    loginPollTimer = setInterval(pollCookies, 1200);
-    setTimeout(pollCookies, 1500);
-    return true;
-  };
-
-  const openElectronLogin = async () => {
-    if (loginWindow && !loginWindow.isDestroyed()) {
-      loginWindow.focus();
-      return true;
-    }
-    const ls = getLoginSession();
-    await ls.clearStorageData();
-    loginWindow = new BrowserWindow({
-      width: 460,
-      height: 640,
-      parent: getMainWindow?.() || undefined,
-      modal: true,
-      title: 'Zaloguj się — bluetube music',
-      icon: path.join(__dirname, '..', 'icon.ico'),
-      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, session: ls },
-    });
-    loginWindow.setMenuBarVisibility(false);
-    loginWindow.webContents.setUserAgent(LOGIN_UA);
-    loginWindow.webContents.setWindowOpenHandler(({ url }) => {
-      try {
-        if (/^https?:$/.test(new URL(url).protocol)) shell.openExternal(url);
-      } catch (_) {}
-      return { action: 'deny' };
-    });
-
-    let harvestNavigated = false;
-    loginWindow.on('closed', () => {
-      if (loginPollTimer) { clearInterval(loginPollTimer); loginPollTimer = null; }
-      if (loginCookieHandler && ls) {
-        ls.cookies.removeListener('changed', loginCookieHandler);
-        loginCookieHandler = null;
-      }
-      loginWindow = null;
-      loginBusy = false;
-      sendToMain?.('yt:login-state', { state: 'idle' });
-    });
-    loginCookieHandler = (_event, cookie, _cause, removed) => {
-      if (removed) return;
-      if (!cookie.domain.includes('youtube.com') && !cookie.domain.includes('google.com')) return;
-      // po zalogowaniu do Google wskakujemy na music.youtube.com, żeby zebrać ciasteczka YT
-      if (!harvestNavigated && cookie.domain.includes('.google.com') && ['SID', 'HSID', 'SSID', 'APISID'].includes(cookie.name)) {
-        harvestNavigated = true;
-        setTimeout(() => {
-          if (loginWindow && !loginWindow.isDestroyed()) loginWindow.loadURL('https://music.youtube.com/');
-        }, 800);
-        return;
-      }
-      tryFinishLogin();
-    };
-    ls.cookies.on('changed', loginCookieHandler);
-    // polling — wyłapuje dojrzałe ciastka szybciej niż same eventy nawigacji
-    loginPollTimer = setInterval(() => { if (loginWindow && !loginWindow.isDestroyed()) tryFinishLogin(); }, 800);
-    loginWindow.webContents.on('did-stop-loading', () => {
-      const url = loginWindow?.webContents.getURL() || '';
-      if (url.includes('music.youtube.com')) setTimeout(tryFinishLogin, 600);
-    });
-    loginWindow.loadURL('https://accounts.google.com/');
-    sendToMain?.('yt:login-state', { state: 'waiting' });
-    return true;
-  };
+  /* __Secure-3PAPISID to wariant third-party (kontekst accounts.google.com) —
+     SAPISIDHASH liczony z niego pod origin music.youtube.com jest odrzucany
+     i API zwraca zalogowane-out menu. Wycinamy go, zostaje SAPISID /
+     __Secure-1PAPISID, z których hash jest poprawny. */
+  const sanitizeAuthCookie = (cookie) =>
+    String(cookie || '')
+      .split(';')
+      .map((p) => p.trim())
+      .filter((p) => p && !p.startsWith('__Secure-3PAPISID='))
+      .join('; ');
 
   const logout = async () => {
     currentAccount = null;
