@@ -148,6 +148,12 @@
       background: #3b4c64;
     }
     .hero-shot img { border-radius: 7px; width: 100%; }
+    .demo-frame {
+      border: 1px solid var(--line); border-radius: 10px;
+      overflow: hidden; background: var(--surface);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .28);
+    }
+    .demo-frame video { display: block; width: 100%; aspect-ratio: 587 / 331; }
 
     section { padding: 72px 0; border-top: 1px solid var(--line); }
     .section-heading {
@@ -357,6 +363,21 @@
         <img src="screenshots/home.webp" alt="Zrzut ekranu aplikacji bluetube music">
       </figure>
     </div>
+
+    <section>
+      <div class="container">
+        <div class="section-heading">
+          <div><span class="kicker">Demo</span><h2>Zobacz logowanie na żywo</h2></div>
+          <p>Jak wygląda logowanie konta Google bezpośrednio w oknie aplikacji — bez przeglądarki systemowej.</p>
+        </div>
+        <figure class="demo-frame" style="margin:0">
+          <video controls playsinline preload="metadata" poster="screenshots/home.webp">
+            <source src="demo.webm" type="video/webm">
+            Twoja przeglądarka nie obsługuje tagu video.
+          </video>
+        </figure>
+      </div>
+    </section>
 
     <section id="new">
       <div class="container">
