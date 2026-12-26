@@ -1,5 +1,6 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('ytmusic', {
+  version: () => ipcRenderer.invoke('win:app-version'),
   home: () => ipcRenderer.invoke('yt:home'),
   search: (query, options) => ipcRenderer.invoke('yt:search', query, options),
   trackDuration: (videoId) => ipcRenderer.invoke('yt:duration', videoId),

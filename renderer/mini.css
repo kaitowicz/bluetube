@@ -113,12 +113,44 @@ body.no-progress .progress { display: none; }
 
 .progress {
   -webkit-app-region: no-drag;
+  position: relative;
   height: 4px;
   border-radius: 3px;
   background: rgba(120, 180, 255, .18);
   cursor: pointer;
-  overflow: hidden;
 }
+.progress-tip{
+  position:absolute;bottom:calc(100% + 10px);left:0;
+  transform:translateX(-50%) translateY(6px) scale(.85);transform-origin:50% 100%;
+  padding:4px 9px;border-radius:8px;pointer-events:none;opacity:0;filter:blur(3px);
+  background:rgba(10,16,28,.92);border:1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  color:#fff;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;
+  white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4),0 0 12px color-mix(in srgb, var(--accent) 30%, transparent);
+  transition:opacity .16s ease,transform .28s cubic-bezier(.34,1.56,.64,1),filter .2s ease;
+  will-change:transform,opacity;z-index:30;display:inline-flex;align-items:center;
+}
+.progress-tip::after{
+  content:'';position:absolute;left:50%;top:100%;width:7px;height:7px;
+  transform:translate(-50%,-50%) rotate(45deg);
+  background:rgba(10,16,28,.92);
+  border-right:1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-bottom:1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.progress-tip.show{
+  opacity:1;filter:blur(0);
+  transform:translateX(-50%) translateY(0) scale(1);
+}
+.pt-c{position:relative;display:inline-block;width:.62em;height:1.25em;line-height:1.25em;overflow:hidden;min-width:0;color:inherit}
+.pt-c.pt-colon{width:.34em}
+.pt-v{position:absolute;left:0;right:0;top:0;text-align:center;min-width:0;color:inherit}
+.pt-in-up{animation:ptInUp .2s cubic-bezier(.22,1,.36,1) both}
+.pt-out-up{animation:ptOutUp .2s cubic-bezier(.22,1,.36,1) both}
+.pt-in-down{animation:ptInDown .2s cubic-bezier(.22,1,.36,1) both}
+.pt-out-down{animation:ptOutDown .2s cubic-bezier(.22,1,.36,1) both}
+@keyframes ptInUp{from{transform:translateY(110%);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes ptOutUp{from{transform:translateY(0);opacity:1}to{transform:translateY(-110%);opacity:0}}
+@keyframes ptInDown{from{transform:translateY(-110%);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes ptOutDown{from{transform:translateY(0);opacity:1}to{transform:translateY(110%);opacity:0}}
 .fill {
   height: 100%;
   width: 0%;

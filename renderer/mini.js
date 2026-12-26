@@ -63,6 +63,55 @@ progressEl.onclick = (e) => {
   window.miniPlayer.command(`seek:${ratio}`);
 };
 
+/* podpowiedź z czasem pod kursorem — cyfry przesuwają się jak licznik */
+const progressTip = $('#progressTip');
+let tipCells = [];
+let tipText = '';
+function buildTip(text) {
+  progressTip.textContent = '';
+  tipCells = [];
+  tipText = text;
+  for (const ch of text) {
+    const cell = document.createElement('span');
+    cell.className = 'pt-c' + (ch === ':' ? ' pt-colon' : '');
+    const v = document.createElement('span');
+    v.className = 'pt-v';
+    v.textContent = ch;
+    cell.appendChild(v);
+    progressTip.appendChild(cell);
+    tipCells.push({ cell, v, ch });
+  }
+}
+function setTipText(text) {
+  if (text === tipText) return;
+  if (!tipText || text.length !== tipText.length) { buildTip(text); return; }
+  for (let i = 0; i < text.length; i++) {
+    const c = tipCells[i];
+    if (c.ch === text[i]) continue;
+    const up = !/[0-9]/.test(c.ch) || !/[0-9]/.test(text[i]) ? true : text[i] > c.ch;
+    const oldV = c.v;
+    oldV.classList.add(up ? 'pt-out-up' : 'pt-out-down');
+    const newV = document.createElement('span');
+    newV.className = 'pt-v ' + (up ? 'pt-in-up' : 'pt-in-down');
+    newV.textContent = text[i];
+    c.cell.appendChild(newV);
+    c.v = newV;
+    c.ch = text[i];
+    setTimeout(() => oldV.remove(), 240);
+  }
+  tipText = text;
+}
+progressEl.addEventListener('mousemove', (e) => {
+  if (!isFinite(duration) || duration <= 0) { progressTip.classList.remove('show'); return; }
+  const rect = progressEl.getBoundingClientRect();
+  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+  setTipText(fmt(Math.min(duration, ratio * duration)));
+  const x = Math.min(rect.width - 20, Math.max(20, ratio * rect.width));
+  progressTip.style.left = `${x}px`;
+  progressTip.classList.add('show');
+});
+progressEl.addEventListener('mouseleave', () => progressTip.classList.remove('show'));
+
 /* podwójne kliknięcie w tło przywraca pełne okno */
 document.querySelector('.mini').addEventListener('dblclick', (e) => {
   if (e.target.closest('button') || e.target === art || e.target === progressEl) return;

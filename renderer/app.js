@@ -2245,6 +2245,118 @@ const seek = (e) => {
 };
 $('#progressBar').addEventListener('click', seek);
 
+/* podpowiedź z czasem pod kursorem na pasku postępu — cyfry przesuwają się jak licznik */
+const progressTip = $('#progressTip');
+let tipCells = [];
+let tipText = '';
+function buildTip(text) {
+  progressTip.textContent = '';
+  tipCells = [];
+  tipText = text;
+  for (const ch of text) {
+    const cell = document.createElement('span');
+    cell.className = 'pt-c' + (ch === ':' ? ' pt-colon' : '');
+    const v = document.createElement('span');
+    v.className = 'pt-v';
+    v.textContent = ch;
+    cell.appendChild(v);
+    progressTip.appendChild(cell);
+    tipCells.push({ cell, v, ch });
+  }
+}
+function setTipText(text) {
+  if (text === tipText) return;
+  if (!tipText || text.length !== tipText.length) { buildTip(text); return; }
+  for (let i = 0; i < text.length; i++) {
+    const c = tipCells[i];
+    if (c.ch === text[i]) continue;
+    const up = !/[0-9]/.test(c.ch) || !/[0-9]/.test(text[i]) ? true : text[i] > c.ch;
+    const oldV = c.v;
+    oldV.classList.add(up ? 'pt-out-up' : 'pt-out-down');
+    const newV = document.createElement('span');
+    newV.className = 'pt-v ' + (up ? 'pt-in-up' : 'pt-in-down');
+    newV.textContent = text[i];
+    c.cell.appendChild(newV);
+    c.v = newV;
+    c.ch = text[i];
+    setTimeout(() => oldV.remove(), 240);
+  }
+  tipText = text;
+}
+$('#progressBar').addEventListener('mousemove', (e) => {
+  const dur = audio.duration;
+  if (!isFinite(dur) || dur <= 0) { progressTip.classList.remove('show'); return; }
+  const rect = $('#progressBar').getBoundingClientRect();
+  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+  const sec = Math.min(dur, ratio * dur);
+  setTipText(fmt(sec));
+  progressTip.style.left = `${ratio * 100}%`;
+  progressTip.classList.add('show');
+});
+$('#progressBar').addEventListener('mouseleave', () => progressTip.classList.remove('show'));
+
+/* nazwa w titlebarze zamienia się w numer wersji po najechaniu */
+(() => {
+  const tbTitle = document.querySelector('.tb-title');
+  if (!tbTitle) return;
+  const label = tbTitle.textContent.trim();
+  let ver = '';
+  let hovering = false;
+  let releaseTimer = 0;
+
+  const plainWrap = (animated) => {
+    const s = document.createElement('span');
+    s.className = 'tb-swap' + (animated ? ' tb-abs tb-in' : '');
+    s.textContent = label;
+    return s;
+  };
+  const verWrap = () => {
+    const wrap = document.createElement('span');
+    wrap.className = 'tb-swap tb-abs';
+    [...`v${ver}`].forEach((ch, i) => {
+      const cell = document.createElement('span');
+      cell.className = 'pt-c' + (ch === '.' ? ' pt-colon' : '');
+      const v = document.createElement('span');
+      v.className = 'pt-v';
+      v.textContent = ch;
+      v.style.animation = `ptInUp .22s cubic-bezier(.22,1,.36,1) ${i * 28}ms both`;
+      cell.appendChild(v);
+      wrap.appendChild(cell);
+    });
+    return wrap;
+  };
+  const swapTo = (next) => {
+    const old = tbTitle.querySelector('.tb-swap:not(.tb-out)');
+    if (old) {
+      old.classList.remove('tb-in');
+      old.classList.add('tb-out');
+      setTimeout(() => old.remove(), 220);
+    }
+    tbTitle.appendChild(next);
+    setTimeout(() => {
+      if (next.isConnected && !next.classList.contains('tb-out')) next.classList.remove('tb-abs');
+    }, 220);
+  };
+
+  tbTitle.textContent = '';
+  tbTitle.appendChild(plainWrap(false));
+
+  window.ytmusic?.version?.().then((v) => { ver = String(v || ''); if (hovering && ver) swapTo(verWrap()); }).catch(() => {});
+
+  tbTitle.addEventListener('mouseenter', () => {
+    hovering = true;
+    clearTimeout(releaseTimer);
+    if (!tbTitle.style.width) tbTitle.style.width = `${tbTitle.offsetWidth}px`;
+    if (ver) swapTo(verWrap());
+  });
+  tbTitle.addEventListener('mouseleave', () => {
+    hovering = false;
+    swapTo(plainWrap(true));
+    clearTimeout(releaseTimer);
+    releaseTimer = setTimeout(() => { if (!hovering) tbTitle.style.width = ''; }, 320);
+  });
+})();
+
 /* queue panel */
 let dragIndex = -1;
 let justDragged = false;

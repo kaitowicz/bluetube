@@ -113,7 +113,14 @@ body::after{
 }
 .tb-drag{display:flex;align-items:center;gap:8px;-webkit-app-region:drag;flex:1;min-width:0}
 .tb-logo{width:18px;height:18px}
-.tb-title{font-size:12px;font-weight:600;letter-spacing:.4px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-title{font-size:12px;font-weight:600;letter-spacing:.4px;color:var(--muted);white-space:nowrap;position:relative;height:16px;line-height:16px;overflow:hidden;cursor:default;-webkit-app-region:no-drag}
+.tb-swap{display:inline-flex;align-items:center;height:16px;white-space:nowrap}
+.tb-swap.tb-abs{position:absolute;left:0;top:0}
+.tb-swap.tb-in{animation:tbInPlain .26s cubic-bezier(.22,1,.36,1) both}
+.tb-swap.tb-out{animation:tbOutPlain .2s cubic-bezier(.22,1,.36,1) both}
+.tb-title .pt-c,.tb-title .pt-v{min-width:0;color:inherit}
+@keyframes tbInPlain{from{transform:translateY(110%);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes tbOutPlain{from{transform:translateY(0);opacity:1}to{transform:translateY(-110%);opacity:0}}
 .tb-controls{display:flex;-webkit-app-region:no-drag}
 .tb-btn{
   width:42px;height:30px;display:flex;align-items:center;justify-content:center;
@@ -658,6 +665,39 @@ body::after{
   transform:translate(50%,-50%);opacity:0;transition:opacity .15s;
 }
 .progress:hover::after{opacity:1}
+.progress-tip{
+  position:absolute;bottom:calc(100% + 10px);left:0;
+  transform:translateX(-50%) translateY(6px) scale(.85);transform-origin:50% 100%;
+  padding:4px 9px;border-radius:8px;pointer-events:none;opacity:0;filter:blur(3px);
+  background:rgba(10,16,28,.92);border:1px solid rgba(var(--accent-hi-rgb),.45);
+  color:#fff;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;
+  white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4),0 0 12px rgba(var(--accent-rgb),.25);
+  transition:opacity .16s ease,transform .28s cubic-bezier(.34,1.56,.64,1),filter .2s ease;
+  will-change:transform,opacity;z-index:30;
+}
+.progress-tip::after{
+  content:'';position:absolute;left:50%;top:100%;width:7px;height:7px;
+  transform:translate(-50%,-50%) rotate(45deg);
+  background:rgba(10,16,28,.92);
+  border-right:1px solid rgba(var(--accent-hi-rgb),.45);border-bottom:1px solid rgba(var(--accent-hi-rgb),.45);
+}
+.progress-tip.show{
+  opacity:1;filter:blur(0);
+  transform:translateX(-50%) translateY(0) scale(1);
+}
+.progress-tip{display:inline-flex;align-items:center}
+.progress-tip .pt-c,.progress-tip .pt-v{min-width:0;color:inherit}
+.pt-c{position:relative;display:inline-block;width:.62em;height:1.25em;line-height:1.25em;overflow:hidden}
+.pt-c.pt-colon{width:.34em}
+.pt-v{position:absolute;left:0;right:0;top:0;text-align:center}
+.pt-in-up{animation:ptInUp .2s cubic-bezier(.22,1,.36,1) both}
+.pt-out-up{animation:ptOutUp .2s cubic-bezier(.22,1,.36,1) both}
+.pt-in-down{animation:ptInDown .2s cubic-bezier(.22,1,.36,1) both}
+.pt-out-down{animation:ptOutDown .2s cubic-bezier(.22,1,.36,1) both}
+@keyframes ptInUp{from{transform:translateY(110%);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes ptOutUp{from{transform:translateY(0);opacity:1}to{transform:translateY(-110%);opacity:0}}
+@keyframes ptInDown{from{transform:translateY(-110%);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes ptOutDown{from{transform:translateY(0);opacity:1}to{transform:translateY(110%);opacity:0}}
 .progress-buffer{
   position:absolute;inset:0;width:0%;border-radius:4px;pointer-events:none;
   background:rgba(255,255,255,.16);

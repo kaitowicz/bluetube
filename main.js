@@ -246,6 +246,7 @@ const createWindow = () => {
 };
 
 /* ---------- IPC okna ---------- */
+ipcMain.handle('win:app-version', () => app.getVersion());
 ipcMain.handle('win:minimize', () => getMainWindow()?.minimize());
 ipcMain.handle('win:toggle-maximize', () => {
   const win = getMainWindow();
