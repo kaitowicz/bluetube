@@ -199,7 +199,6 @@
     }
     .feature-card h3 { margin: 0 0 7px; font-size: 17px; }
     .feature-card p { margin: 0; color: var(--muted); font-size: 14px; }
-    .feature-card .number { color: var(--blue); font-size: 12px; display: block; margin-bottom: 28px; }
 
     .mod-band {
       display: grid; grid-template-columns: .72fr 1.28fr;
@@ -208,15 +207,29 @@
       border-radius: 12px;
       overflow: hidden;
       background: var(--surface);
+      position: relative;
     }
-    .mod-copy { padding: 34px; }
+    .mod-copy { padding: 34px; position: relative; z-index: 1; }
     .mod-copy h2 {
       margin: 8px 0 12px;
       font-size: clamp(32px, 5vw, 48px);
       letter-spacing: -.04em;
     }
     .mod-copy p { color: var(--muted); }
-    .mod-image img { width: 100%; height: 100%; object-fit: cover; }
+    .mod-image { position: relative; overflow: hidden; }
+    .mod-image img {
+      width: 100%; height: 100%; object-fit: cover;
+    }
+    .mod-image::after {
+      content: "";
+      position: absolute; inset: 0;
+      pointer-events: none;
+      background: linear-gradient(90deg,
+        var(--surface) 0%,
+        rgba(13, 25, 43, .82) 10%,
+        rgba(13, 25, 43, .38) 22%,
+        rgba(13, 25, 43, 0) 40%);
+    }
 
     .gallery {
       display: grid;
@@ -298,6 +311,13 @@
       .feature-grid { grid-template-columns: repeat(2, 1fr); }
       .mod-band { grid-template-columns: 1fr; }
       .mod-image { max-height: 320px; }
+      .mod-image::after {
+        background: linear-gradient(180deg,
+          var(--surface) 0%,
+          rgba(13, 25, 43, .82) 10%,
+          rgba(13, 25, 43, .38) 22%,
+          rgba(13, 25, 43, 0) 40%);
+      }
       .download-grid { grid-template-columns: 1fr; }
     }
     @media (max-width: 680px) {
@@ -387,11 +407,9 @@
         </div>
         <div class="release-grid">
           <article class="feature-row">
-            <strong>01</strong>
             <div><h3>Czas pod kursorem</h3><p>Po najechaniu na pasek postępu w playerze pojawia się podpowiedź z czasem w miejscu kursora. Cyfry przewijają się w pionie jak licznik. Ta sama podpowiedź działa w mini playerze.</p></div>
           </article>
           <article class="feature-row">
-            <strong>02</strong>
             <div><h3>Wersja w titlebarze</h3><p>Po najechaniu na napis „bluetube music” w titlebarze napis zamienia się w numer wersji programu. Po zjechaniu kursorem wraca nazwa.</p></div>
           </article>
         </div>
@@ -432,15 +450,15 @@
           <p>Pełna obsługa YouTube Music z dodatkami przydatnymi na komputerze i podczas streamingu.</p>
         </div>
         <div class="feature-grid">
-          <article class="feature-card"><span class="number">01</span><h3>YouTube Music</h3><p>Home, wyszukiwarka, playlisty, polubione, historia, albumy i radio.</p></article>
-          <article class="feature-card"><span class="number">02</span><h3>Pobieranie MP3</h3><p>Wbudowane pobieranie z okładką osadzoną w tagach pliku.</p></article>
-          <article class="feature-card"><span class="number">03</span><h3>Zakładka Pobrane</h3><p>Odtwarzanie lokalnych plików offline wraz z kolejką.</p></article>
-          <article class="feature-card"><span class="number">04</span><h3>Kolejka i sterowanie</h3><p>Drag &amp; drop, losowość, powtarzanie, przewijanie i głośność.</p></article>
-          <article class="feature-card"><span class="number">05</span><h3>Teksty i wizualizer</h3><p>Synchronizowane linijki tekstu, animowane tła i style wizualizera.</p></article>
-          <article class="feature-card"><span class="number">06</span><h3>OBS i Discord</h3><p>Widget Now Playing dla OBS oraz Discord Rich Presence z aktualnym utworem.</p></article>
-          <article class="feature-card"><span class="number">07</span><h3>Bluetooth i klawisze</h3><p>Pauza, następny i poprzedni utwór z klawiatury i słuchawek.</p></article>
-          <article class="feature-card"><span class="number">08</span><h3>Motywy i mody</h3><p>Własne palety, animowane tła, pęknięcia szkła i paczki kolejek oraz playera.</p></article>
-          <article class="feature-card"><span class="number">09</span><h3>Polski i angielski</h3><p>Interfejs dostępny po polsku i angielsku.</p></article>
+          <article class="feature-card"><h3>YouTube Music</h3><p>Home, wyszukiwarka, playlisty, polubione, historia, albumy i radio.</p></article>
+          <article class="feature-card"><h3>Pobieranie MP3</h3><p>Wbudowane pobieranie z okładką osadzoną w tagach pliku.</p></article>
+          <article class="feature-card"><h3>Zakładka Pobrane</h3><p>Odtwarzanie lokalnych plików offline wraz z kolejką.</p></article>
+          <article class="feature-card"><h3>Kolejka i sterowanie</h3><p>Drag &amp; drop, losowość, powtarzanie, przewijanie i głośność.</p></article>
+          <article class="feature-card"><h3>Teksty i wizualizer</h3><p>Synchronizowane linijki tekstu, animowane tła i style wizualizera.</p></article>
+          <article class="feature-card"><h3>OBS i Discord</h3><p>Widget Now Playing dla OBS oraz Discord Rich Presence z aktualnym utworem.</p></article>
+          <article class="feature-card"><h3>Bluetooth i klawisze</h3><p>Pauza, następny i poprzedni utwór z klawiatury i słuchawek.</p></article>
+          <article class="feature-card"><h3>Motywy i mody</h3><p>Własne palety, animowane tła, pęknięcia szkła i paczki kolejek oraz playera.</p></article>
+          <article class="feature-card"><h3>Polski i angielski</h3><p>Interfejs dostępny po polsku i angielsku.</p></article>
         </div>
       </div>
     </section>
