@@ -175,14 +175,19 @@
       display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px;
     }
     .feature-row {
-      display: grid; grid-template-columns: 48px 1fr;
+      display: grid; grid-template-columns: 1fr;
       gap: 16px; padding: 22px;
       border: 1px solid var(--line); border-radius: 10px;
       background: var(--surface);
     }
-    .feature-row strong {
-      color: var(--blue); font-size: 12px; padding-top: 4px;
+    .feature-row.has-icon { grid-template-columns: 48px 1fr; }
+    .row-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 40px; height: 40px; border-radius: 9px;
+      border: 1px solid var(--line); background: var(--surface-2);
+      color: var(--blue);
     }
+    .row-icon svg { width: 20px; height: 20px; }
     .feature-row h3 { margin: 0 0 5px; font-size: 18px; }
     .feature-row p { margin: 0; color: var(--muted); }
 
@@ -423,20 +428,20 @@
           <p>Modhub, aktualizacje i pełniejsza kontrola biblioteki, kolejki i playlist.</p>
         </div>
         <div class="release-grid">
-          <article class="feature-row">
-            <strong>MOD</strong>
+          <article class="feature-row has-icon">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18h1.5a1.5 1.5 0 0 0 0-3H13a2 2 0 0 1 0-4h4a4 4 0 0 0 4-4c0-3.9-4-7-9-7Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/></svg></span>
             <div><h3>Modhub</h3><p>Motywy, animacje, wizualizery i paczki UI pobierzesz bez wychodzenia z aplikacji: Ustawienia → Wygląd → Przeglądaj mody.</p></div>
           </article>
-          <article class="feature-row">
-            <strong>UPD</strong>
+          <article class="feature-row has-icon">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 0 1-13.7 5.6"/><path d="M4 12a8 8 0 0 1 13.7-5.6"/><path d="M18 3v4h-4"/><path d="M6 21v-4h4"/></svg></span>
             <div><h3>Automatyczne aktualizacje</h3><p>Aplikacja sprawdza GitHub Releases przy starcie, pobiera aktualizację w tle i prosi o restart do instalacji.</p></div>
           </article>
-          <article class="feature-row">
-            <strong>JSON</strong>
+          <article class="feature-row has-icon">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M10 13l-2 2 2 2"/><path d="M14 13l2 2-2 2"/></svg></span>
             <div><h3>Eksport i import playlist</h3><p>Zapisuj playlisty do otwartego pliku JSON i wczytuj je na innym komputerze.</p></div>
           </article>
-          <article class="feature-row">
-            <strong>RADIO</strong>
+          <article class="feature-row has-icon">
+            <span class="row-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4"/><path d="M4.9 4.9a10 10 0 0 0 0 14.2"/><path d="M19.1 4.9a10 10 0 0 1 0 14.2"/></svg></span>
             <div><h3>Radio, kolejka i edycja</h3><p>Odtwórz radio z utworu, zaznacz wiele pozycji w kolejce i zmieniaj playlisty bezpośrednio w aplikacji.</p></div>
           </article>
         </div>
