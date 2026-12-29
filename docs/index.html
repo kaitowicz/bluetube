@@ -64,10 +64,12 @@
       text-decoration: none; color: var(--muted); font-size: 14px;
     }
     .nav-links a:hover { color: var(--text); }
-    .nav-links .github {
+    .nav-links .github,
+    .nav-links .reddit {
       color: var(--text); border: 1px solid var(--line);
       border-radius: 8px; padding: 8px 12px;
     }
+    .nav-links .reddit:hover { border-color: var(--blue); color: var(--blue); }
     .lang {
       border: 1px solid var(--line); background: transparent;
       color: var(--text); border-radius: 7px; padding: 7px 9px;
@@ -330,7 +332,7 @@
       .nav-inner { height: 64px; }
       .brand { font-size: 15px; }
       .brand img { width: 34px; height: 34px; }
-      .nav-links a:not(.github) { display: none; }
+      .nav-links a:not(.github):not(.reddit) { display: none; }
       .nav-links { gap: 7px; }
       .hero { padding: 48px 0; gap: 34px; }
       .hero h1 { font-size: clamp(44px, 16vw, 62px); }
@@ -362,6 +364,7 @@
         <a href="#features">Funkcje</a>
         <a href="#download">Pobierz</a>
         <a class="github" href="https://github.com/kaitowicz/bluetube">GitHub ↗</a>
+        <a class="reddit" href="https://www.reddit.com/r/bluetube/" target="_blank" rel="noopener noreferrer">Reddit ↗</a>
       </nav>
     </div>
   </header>
