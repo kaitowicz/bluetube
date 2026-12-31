@@ -12,7 +12,7 @@ Ciemnoniebieski, w pełni własny klient desktopowy YouTube Music na Electronie.
 
 ## Funkcje
 
-- Home, wyszukiwarka z podpowiedziami, playlisty, polubione utwory i historia z YouTube Music
+- Home, wyszukiwarka, playlisty, polubione utwory i historia z YouTube Music
 - Albumy, playlisty i **radio generowane przez YouTube Music** — w tym „Odtwórz radio” prosto z utworu
 - **Edycja playlist na koncie** — zmiana nazwy, opisu i prywatności, usuwanie utworów i całych playlist
 - **Oceny polub/dyslajk** na odtwarzanym utworze, zsynchronizowane z kontem YouTube Music
