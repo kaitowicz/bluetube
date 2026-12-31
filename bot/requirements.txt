@@ -1,3 +1,0 @@
-praw>=7.7
-# dev / testy:
-# pytest>=8

@@ -1,0 +1,32 @@
+{
+  "private": true,
+  "name": "bluety",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "esbuild --bundle --log-level=warning --sourcemap=linked --target=node22 --format=cjs --outdir=dist/server --platform=node --out-extension:.js=.cjs src/server/index.ts",
+    "dev": "devvit playtest",
+    "watch": "esbuild --bundle --log-level=warning --sourcemap=linked --target=node22 --format=cjs --outdir=dist/server --platform=node --out-extension:.js=.cjs --watch=forever src/server/index.ts",
+    "deploy": "npm run test:types && npm run test:unit && npm run build && devvit upload",
+    "login": "devvit login",
+    "type-check": "tsc --noEmit",
+    "test:types": "tsc --noEmit",
+    "test:unit": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"src/**/*.test.ts\" \"worker/src/**/*.test.ts\"",
+    "test": "npm run test:types && npm run test:unit && npm run build"
+  },
+  "dependencies": {
+    "@devvit/web": "0.15.9",
+    "@hono/node-server": "2.1.11",
+    "hono": "5.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.13.3",
+    "devvit": "0.15.9",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}

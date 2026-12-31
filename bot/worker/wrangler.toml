@@ -1,0 +1,8 @@
+name = "bluety-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# Sekrety ustaw przez: npx wrangler secret put MODEL_BASE_URL / MODEL_API_KEY / PROXY_SECRET
+[vars]
+MODEL_NAME = "qwen3-32b"

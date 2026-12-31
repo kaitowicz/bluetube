@@ -11,14 +11,15 @@ promocja.txt
 mod-packs/
 .gitignore
 .freebuff/
-tools/
-tools/.shotstmp/
+/tools/
+/tools/.shotstmp/
 mods-screenshots/
 
 .env
 bot/.env
-bot/data/
 bot/drafts/
+bot/dist/
+bot/worker/.wrangler/
 __pycache__/
 *.pyc
 .pytest_cache/
