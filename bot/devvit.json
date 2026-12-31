@@ -1,6 +1,6 @@
 {
   "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
-  "name": "bluety",
+  "name": "bluetybot",
   "server": {
     "dir": "dist/server",
     "entry": "index.cjs"
@@ -10,7 +10,7 @@
     "reddit": true,
     "http": {
       "enable": true,
-      "domains": ["bluety-proxy.kaitowicz.workers.dev"]
+      "domains": ["bluety-proxy.dawidowskiradek18.workers.dev"]
     }
   },
   "triggers": {
@@ -21,7 +21,6 @@
       "workerSecret": {
         "type": "string",
         "label": "Sekret proxy (nagłówek X-Bluety-Secret)",
-        "isSecret": true,
         "defaultValue": "",
         "helpText": "Ten sam sekret co PROXY_SECRET w Cloudflare Workerze. Ustaw przez: npx devvit settings set workerSecret"
       }
