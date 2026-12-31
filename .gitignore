@@ -14,3 +14,12 @@ mod-packs/
 tools/
 tools/.shotstmp/
 mods-screenshots/
+
+.env
+bot/.env
+bot/data/
+bot/drafts/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
