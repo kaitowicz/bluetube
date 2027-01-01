@@ -345,3 +345,35 @@ test(36, 'yt-library: yt:playlist waliduje id i yt:history ogranicza limit', asy
   equal(h3.length, 1);
   equal(calls.length, 0);
 });
+
+test(37, 'yt-library: yt:playlist-remove ponawia ze świeżym setVideoId po błędzie 400', async () => {
+  const removed = [];
+  const { invoke } = setup({
+    client: {
+      removePlaylistItems: async (id, v) => {
+        removed.push(v);
+        if (removed.length === 1) throw new Error('Server returned HTTP 400. Precondition check failed.');
+        return { status: 'STATUS_SUCCEEDED' };
+      },
+      getPlaylist: async () => ({ tracks: [{ videoId: ID1, setVideoId: 'S1-NEW' }, { videoId: ID2, setVideoId: 'S2' }] }),
+    },
+  });
+  const res = await invoke('yt:playlist-remove', 'VLPL1', [{ videoId: ID1, setVideoId: 'S1-OLD' }]);
+  equal(res, 'STATUS_SUCCEEDED');
+  equal(removed.length, 2);
+  deepEqual(removed[0], [{ videoId: ID1, setVideoId: 'S1-OLD' }]);
+  deepEqual(removed[1], [{ videoId: ID1, setVideoId: 'S1-NEW' }]);
+});
+
+test(38, 'yt-library: yt:playlist-remove blokuje LM i daje czytelny błąd po nieudanej próbie', async () => {
+  const { invoke, calls } = setup();
+  await rejects(() => invoke('yt:playlist-remove', 'LM', [{ videoId: ID1, setVideoId: 'S1' }]), /Ulubione/);
+  equal(calls.length, 0);
+  const { invoke: inv2 } = setup({
+    client: {
+      removePlaylistItems: async () => { throw new Error('Server returned HTTP 400. Precondition check failed.'); },
+      getPlaylist: async () => ({ tracks: [{ videoId: ID1, setVideoId: 'S1' }] }),
+    },
+  });
+  await rejects(() => inv2('yt:playlist-remove', 'PL1', [{ videoId: ID1, setVideoId: 'S1' }]), /Otwórz playlistę ponownie/);
+});

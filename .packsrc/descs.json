@@ -1,0 +1,377 @@
+{
+ "btheme-frost": {
+  "kind": "btheme",
+  "name": "Frost",
+  "desc": "Paleta animowanego tła — lodowe szkło, śnieżynki i kryształowa ramka."
+ },
+ "anim-frost": {
+  "kind": "anim",
+  "name": "Frost",
+  "desc": "Animacja tła — padający śnieg i lodowe smugi (Frost)."
+ },
+ "viz-frost": {
+  "kind": "viz",
+  "name": "Frost",
+  "desc": "Styl wizualizera — lodowe słupki ze szronem (Frost)."
+ },
+ "qtheme-frost": {
+  "kind": "qtheme",
+  "name": "Frost",
+  "desc": "Motyw kolejki — lodowe karty, numeracja i śnieżne akcenty (CSS)."
+ },
+ "ptheme-frost": {
+  "kind": "ptheme",
+  "name": "Frost",
+  "desc": "Motyw paska odtwarzacza — mroźny pasek odtwarzacza z lodową poświatą (CSS)."
+ },
+ "wtheme-frost": {
+  "kind": "wtheme",
+  "name": "Frost",
+  "desc": "Motyw widgetu OBS — lodowa karta OBS ze śnieżnym blaskiem (CSS)."
+ },
+ "theme-ember": {
+  "kind": "theme",
+  "name": "Ember",
+  "desc": "Pełna paleta interfejsu — żar, iskry i pomarańczowy blask."
+ },
+ "btheme-ember": {
+  "kind": "btheme",
+  "name": "Ember",
+  "desc": "Paleta animowanego tła — żar, iskry i pomarańczowy blask."
+ },
+ "viz-ember": {
+  "kind": "viz",
+  "name": "Ember",
+  "desc": "Styl wizualizera — płomienne słupki (Ember)."
+ },
+ "qtheme-ember": {
+  "kind": "qtheme",
+  "name": "Ember",
+  "desc": "Motyw kolejki — karty w kolorze żaru z iskrzącym akcentem (CSS)."
+ },
+ "ptheme-ember": {
+  "kind": "ptheme",
+  "name": "Ember",
+  "desc": "Motyw paska odtwarzacza — rozgrzany pasek odtwarzacza z pomarańczowym żarem (CSS)."
+ },
+ "wtheme-ember": {
+  "kind": "wtheme",
+  "name": "Ember",
+  "desc": "Motyw widgetu OBS — karta OBS z żarem i iskrami (CSS)."
+ },
+ "theme-sakura": {
+  "kind": "theme",
+  "name": "Sakura",
+  "desc": "Pełna paleta interfejsu — jasny róż, płatki wiśni i miękkie światło."
+ },
+ "btheme-sakura": {
+  "kind": "btheme",
+  "name": "Sakura",
+  "desc": "Paleta animowanego tła — jasny róż, płatki wiśni i miękkie światło."
+ },
+ "anim-sakura": {
+  "kind": "anim",
+  "name": "Sakura",
+  "desc": "Animacja tła — opadające płatki wiśni (Sakura)."
+ },
+ "viz-sakura": {
+  "kind": "viz",
+  "name": "Sakura",
+  "desc": "Styl wizualizera — słupki z płatków (Sakura)."
+ },
+ "qtheme-sakura": {
+  "kind": "qtheme",
+  "name": "Sakura",
+  "desc": "Motyw kolejki — jasne różowe karty z płatkami wiśni (CSS)."
+ },
+ "ptheme-sakura": {
+  "kind": "ptheme",
+  "name": "Sakura",
+  "desc": "Motyw paska odtwarzacza — jasny pasek odtwarzacza w różu (CSS)."
+ },
+ "wtheme-sakura": {
+  "kind": "wtheme",
+  "name": "Sakura",
+  "desc": "Motyw widgetu OBS — jasna różowa karta OBS z płatkiem (CSS)."
+ },
+ "theme-gold": {
+  "kind": "theme",
+  "name": "Gold",
+  "desc": "Pełna paleta interfejsu — czerń i złoto z ornamentem."
+ },
+ "anim-gold": {
+  "kind": "anim",
+  "name": "Gold",
+  "desc": "Animacja tła — złote bliki i drobinki (Gold)."
+ },
+ "viz-gold": {
+  "kind": "viz",
+  "name": "Gold",
+  "desc": "Styl wizualizera — złote słupki z połyskiem (Gold)."
+ },
+ "qtheme-gold": {
+  "kind": "qtheme",
+  "name": "Gold",
+  "desc": "Motyw kolejki — czarne karty ze złotą ramką (CSS)."
+ },
+ "ptheme-gold": {
+  "kind": "ptheme",
+  "name": "Gold",
+  "desc": "Motyw paska odtwarzacza — czarny pasek odtwarzacza ze złotem (CSS)."
+ },
+ "wtheme-gold": {
+  "kind": "wtheme",
+  "name": "Gold",
+  "desc": "Motyw widgetu OBS — czarno-złota karta OBS (CSS)."
+ },
+ "theme-crimson": {
+  "kind": "theme",
+  "name": "Crimson",
+  "desc": "Pełna paleta interfejsu — krwista czerwień i ślady pazurów."
+ },
+ "btheme-crimson": {
+  "kind": "btheme",
+  "name": "Crimson",
+  "desc": "Paleta animowanego tła — krwista czerwień i ślady pazurów."
+ },
+ "anim-crimson": {
+  "kind": "anim",
+  "name": "Crimson",
+  "desc": "Animacja tła — czerwone smugi i ślady pazurów (Crimson)."
+ },
+ "viz-crimson": {
+  "kind": "viz",
+  "name": "Crimson",
+  "desc": "Styl wizualizera — ostre ostrza (Crimson)."
+ },
+ "qtheme-crimson": {
+  "kind": "qtheme",
+  "name": "Crimson",
+  "desc": "Motyw kolejki — ostre czerwone karty z pazurem (CSS)."
+ },
+ "ptheme-crimson": {
+  "kind": "ptheme",
+  "name": "Crimson",
+  "desc": "Motyw paska odtwarzacza — czerwony pasek odtwarzacza z ostrą krawędzią (CSS)."
+ },
+ "wtheme-crimson": {
+  "kind": "wtheme",
+  "name": "Crimson",
+  "desc": "Motyw widgetu OBS — karta OBS w czerwonej stali (CSS)."
+ },
+ "theme-holo": {
+  "kind": "theme",
+  "name": "Holo",
+  "desc": "Pełna paleta interfejsu — holograficzna folia i tęczowa ramka."
+ },
+ "btheme-holo": {
+  "kind": "btheme",
+  "name": "Holo",
+  "desc": "Paleta animowanego tła — holograficzna folia i tęczowa ramka."
+ },
+ "anim-holo": {
+  "kind": "anim",
+  "name": "Holo",
+  "desc": "Animacja tła — falujące holograficzne wstęgi (Holo)."
+ },
+ "viz-holo": {
+  "kind": "viz",
+  "name": "Holo",
+  "desc": "Styl wizualizera — tęczowe wstęgi (Holo)."
+ },
+ "qtheme-holo": {
+  "kind": "qtheme",
+  "name": "Holo",
+  "desc": "Motyw kolejki — tęczowe karty z folią (CSS)."
+ },
+ "ptheme-holo": {
+  "kind": "ptheme",
+  "name": "Holo",
+  "desc": "Motyw paska odtwarzacza — holograficzny pasek odtwarzacza (CSS)."
+ },
+ "wtheme-holo": {
+  "kind": "wtheme",
+  "name": "Holo",
+  "desc": "Motyw widgetu OBS — karta OBS z tęczową folią (CSS)."
+ },
+ "theme-pixel": {
+  "kind": "theme",
+  "name": "Pixel",
+  "desc": "Pełna paleta interfejsu — retro 8-bit w zielonym terminalu."
+ },
+ "btheme-pixel": {
+  "kind": "btheme",
+  "name": "Pixel",
+  "desc": "Paleta animowanego tła — retro 8-bit w zielonym terminalu."
+ },
+ "anim-pixel": {
+  "kind": "anim",
+  "name": "Pixel",
+  "desc": "Animacja tła — pikselowa siatka i spadające znaki (Pixel)."
+ },
+ "viz-pixel": {
+  "kind": "viz",
+  "name": "Pixel",
+  "desc": "Styl wizualizera — bloki 8-bit (Pixel)."
+ },
+ "qtheme-pixel": {
+  "kind": "qtheme",
+  "name": "Pixel",
+  "desc": "Motyw kolejki — pikselowe karty jak w terminalu (CSS)."
+ },
+ "ptheme-pixel": {
+  "kind": "ptheme",
+  "name": "Pixel",
+  "desc": "Motyw paska odtwarzacza — pikselowy pasek odtwarzacza (CSS)."
+ },
+ "wtheme-pixel": {
+  "kind": "wtheme",
+  "name": "Pixel",
+  "desc": "Motyw widgetu OBS — pikselowa karta OBS (CSS)."
+ },
+ "anim-sunset": {
+  "kind": "anim",
+  "name": "Sunset",
+  "desc": "Animacja tła — zachód słońca nad falującym horyzontem (Sunset)."
+ },
+ "viz-sunset": {
+  "kind": "viz",
+  "name": "Sunset",
+  "desc": "Styl wizualizera — słupki jak promienie słońca (Sunset)."
+ },
+ "qtheme-sunset": {
+  "kind": "qtheme",
+  "name": "Sunset",
+  "desc": "Motyw kolejki — karty w ciepłych barwach zachodu (CSS)."
+ },
+ "wtheme-sunset": {
+  "kind": "wtheme",
+  "name": "Sunset",
+  "desc": "Motyw widgetu OBS — karta OBS w barwach zachodu (CSS)."
+ },
+ "otheme-dracula": {
+  "kind": "otheme",
+  "name": "Dracula",
+  "desc": "Motyw nakładki w grach — fioletowe szkło, lawendowe poświaty i różowe akcenty (CSS)."
+ },
+ "otheme-dino": {
+  "kind": "otheme",
+  "name": "Pink Dino",
+  "desc": "Motyw nakładki w grach — różowy dino-świat: pastelowy blask i miękkie krawędzie (CSS)."
+ },
+ "otheme-candy": {
+  "kind": "otheme",
+  "name": "Candy",
+  "desc": "Motyw nakładki w grach — pastelowe cukierki: róż, fiolet i błękit (CSS)."
+ },
+ "otheme-rose": {
+  "kind": "otheme",
+  "name": "Róża",
+  "desc": "Motyw nakładki w grach — aksamitna róża: głęboka czerwień i różowe światło (CSS)."
+ },
+ "otheme-matrix": {
+  "kind": "otheme",
+  "name": "Matrix",
+  "desc": "Motyw nakładki w grach — zielony terminal: skanliny i kod (CSS)."
+ },
+ "otheme-bmw": {
+  "kind": "otheme",
+  "name": "BMW",
+  "desc": "Motyw nakładki w grach — niebieska stal i sportowe pasy (CSS)."
+ },
+ "otheme-emerald": {
+  "kind": "otheme",
+  "name": "Emerald",
+  "desc": "Motyw nakładki w grach — szmaragdowe szkło i zielona poświata (CSS)."
+ },
+ "otheme-violet": {
+  "kind": "otheme",
+  "name": "Violet",
+  "desc": "Motyw nakładki w grach — fioletowa mgła i jasne akcenty (CSS)."
+ },
+ "otheme-arctic": {
+  "kind": "otheme",
+  "name": "Arctic",
+  "desc": "Motyw nakładki w grach — arktyczna biel i jasny błękit (CSS)."
+ },
+ "otheme-glacier": {
+  "kind": "otheme",
+  "name": "Glacier",
+  "desc": "Motyw nakładki w grach — lodowiec: cyjan, turkus i głęboki błękit (CSS)."
+ },
+ "otheme-vaporwave": {
+  "kind": "otheme",
+  "name": "Vaporwave",
+  "desc": "Motyw nakładki w grach — retro fala: róż, fiolet i siatka (CSS)."
+ },
+ "otheme-nebula": {
+  "kind": "otheme",
+  "name": "Nebula",
+  "desc": "Motyw nakładki w grach — mgławica: błękit, fiolet i różowe gwiazdy (CSS)."
+ },
+ "otheme-forest": {
+  "kind": "otheme",
+  "name": "Forest",
+  "desc": "Motyw nakładki w grach — leśna zieleń i wilgotne światło (CSS)."
+ },
+ "otheme-lava": {
+  "kind": "otheme",
+  "name": "Lava",
+  "desc": "Motyw nakładki w grach — lawa: czerwień i pomarańcz w ciemności (CSS)."
+ },
+ "otheme-borealis": {
+  "kind": "otheme",
+  "name": "Borealis",
+  "desc": "Motyw nakładki w grach — zorza: zieleń i turkus na nocnym niebie (CSS)."
+ },
+ "otheme-liquid": {
+  "kind": "otheme",
+  "name": "Liquid",
+  "desc": "Motyw nakładki w grach — płynne szkło z błękitnym blaskiem (CSS)."
+ },
+ "otheme-paper": {
+  "kind": "otheme",
+  "name": "Paper",
+  "desc": "Motyw nakładki w grach — jasny papier i atrament (CSS)."
+ },
+ "otheme-frost": {
+  "kind": "otheme",
+  "name": "Frost",
+  "desc": "Motyw nakładki w grach — lodowe szkło, śnieżynki i kryształowa ramka (CSS)."
+ },
+ "otheme-ember": {
+  "kind": "otheme",
+  "name": "Ember",
+  "desc": "Motyw nakładki w grach — żar, iskry i pomarańczowy blask (CSS)."
+ },
+ "otheme-sakura": {
+  "kind": "otheme",
+  "name": "Sakura",
+  "desc": "Motyw nakładki w grach — jasny róż, płatki wiśni i miękkie światło (CSS)."
+ },
+ "otheme-gold": {
+  "kind": "otheme",
+  "name": "Gold",
+  "desc": "Motyw nakładki w grach — czerń i złoto z ornamentem (CSS)."
+ },
+ "otheme-crimson": {
+  "kind": "otheme",
+  "name": "Crimson",
+  "desc": "Motyw nakładki w grach — krwista czerwień i ślady pazurów (CSS)."
+ },
+ "otheme-holo": {
+  "kind": "otheme",
+  "name": "Holo",
+  "desc": "Motyw nakładki w grach — holograficzna folia i tęczowa ramka (CSS)."
+ },
+ "otheme-pixel": {
+  "kind": "otheme",
+  "name": "Pixel",
+  "desc": "Motyw nakładki w grach — retro 8-bit w zielonym terminalu (CSS)."
+ },
+ "otheme-sunset": {
+  "kind": "otheme",
+  "name": "Sunset",
+  "desc": "Motyw nakładki w grach — ciepły zachód słońca nad horyzontem (CSS)."
+ }
+}

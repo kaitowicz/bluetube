@@ -59,6 +59,11 @@ const cacheRemove = (key) => {
   try { localStorage.removeItem(CACHE_PREFIX + key); } catch (_) {}
 };
 
+// czyści tylko cache w pamięci — dane zostają w localStorage i wrócą przy następnym odczycie
+const cacheTrimMemory = () => {
+  cacheMemory.clear();
+};
+
 const cacheClearAll = () => {
   cacheGeneration++;
   cacheMemory.clear();

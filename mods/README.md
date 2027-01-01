@@ -20,7 +20,7 @@ gotowe paczki — pobierasz je stamtąd, nie musisz pakować sam.
 name = "Nazwa wyświetlana"
 version = "1.0.0"
 author = "ty"
-kind = "anim"        # theme|btheme|anim|viz|qtheme|ptheme|wtheme|lang
+kind = "anim"        # theme|btheme|anim|viz|qtheme|ptheme|wtheme|otheme|lang
 ```
 
 ID moda = nazwa pliku bez rozszerzenia (`qthemes/frost.css` → `frost`).
@@ -37,6 +37,7 @@ W CSS-ach i JS-ach funkcje nazywasz `*_<id>` — muszą się zgadzać z nazwą p
 | `qtheme` | `qthemes/` | `.css`  | wygląd panelu kolejki |
 | `ptheme` | `pthemes/` | `.css`  | wygląd dolnego paska odtwarzacza |
 | `wtheme` | `wthemes/` | `.css`  | wygląd karty widgetu Now Playing (OBS) |
+| `otheme` | `othemes/` | `.css`  | wygląd nakładki w grach |
 | `lang`   | `langs/`   | `.json` | paczka językowa interfejsu |
 
 Stare katalogi `cthemes/` i `themes/` z JSON-em tła są nadal czytane —
@@ -271,6 +272,46 @@ Selector karty: `#card[data-theme="<id>"]`.
 - Domyślne kolory tekstu są jasne — na jasnym tle nadpisz `color`.
 - `::before`/`::after` są „wolne" — nadają się na gradienty/obrazki.
 
+## `otheme` — motyw nakładki w grach (CSS)
+
+Czysty CSS wstrzykiwany do okna nakładki (`renderer/overlay.html`,
+selektor `#mod-otheme-css`). Ustawienie: `appearance.overlayTheme`
+(Ustawienia → Wygląd → **Motyw nakładki**).
+
+```css
+/* name: Moja nakładka */
+.overlay { ... }            /* karta nakładki (360×84, tło, ramka, cień) */
+.overlay .art { ... }       /* okładka 60px */
+.overlay .meta strong { ... }  /* tytuł */
+.overlay .meta small { ... }   /* artysta */
+.overlay .progress { ... }     /* pasek postępu */
+.overlay .fill { ... }         /* wypełnienie paska */
+.overlay .time { ... }         /* czasy */
+```
+
+DOM (z `renderer/overlay.html`):
+
+```html
+<div class="overlay">
+  <img class="art" />
+  <div class="body">
+    <div class="meta"><strong></strong><small></small></div>
+    <div class="progress"><div class="fill"></div></div>
+    <div class="time">0:00 / 0:00</div>
+  </div>
+</div>
+```
+
+- Nakładka ma stały rozmiar okna 360×84 px — elementy wykraczające poza
+  kartę zostaną przycięte.
+- `.overlay` ma `pointer-events: none`, więc nie dodawaj przycisków.
+- Możesz zmieniać layout (`grid-template-columns`, `order`), ukrywać
+  elementy, obracać okładkę (`border-radius: 50%`), dawać gradienty
+  i `::before/::after`.
+- Pierwszy komentarz `/* name: X */` = nazwa w UI.
+- Krycie całej nakładki ustawia suwak w Ustawieniach (CSS `opacity`
+  na `.overlay`) — nie nadpisuj go w motywie.
+
 ## `lang` — paczka językowa (JSON)
 
 ```json
@@ -300,4 +341,5 @@ Selector karty: `#card[data-theme="<id>"]`.
 - Przykłady: `mods/anims/aurora.js`, `mods/vizs/bars.js`,
   `mods/bthemes/ocean.json`, `mods/themes/ocean.json`,
   `mods/qthemes/aurora.css`, `mods/pthemes/aurora.css`,
+  `mods/othemes/aurora.css`,
   `mods/wthemes/aurora.css`.

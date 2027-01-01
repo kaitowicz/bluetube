@@ -7,6 +7,18 @@ const fill = $('#fill');
 const timeEl = $('#time');
 const overlayEl = $('.overlay');
 
+// motyw nakładki z modów (mods/othemes/*.css) — proces główny dosyła CSS w stanie
+let currentThemeCss = null;
+function applyTheme(state) {
+  if (!state || typeof state.css !== 'string') return;
+  if (state.css === currentThemeCss) return;
+  currentThemeCss = state.css;
+  let el = document.getElementById('mod-otheme-css');
+  if (!state.css.trim()) { el?.remove(); return; }
+  if (!el) { el = document.createElement('style'); el.id = 'mod-otheme-css'; document.head.appendChild(el); }
+  el.textContent = state.css;
+}
+
 let currentArt = '';
 const fmtTime = (sec) => {
   if (!isFinite(sec) || sec <= 0) return '0:00';
@@ -16,6 +28,7 @@ const fmtTime = (sec) => {
 };
 
 function render(state) {
+  applyTheme(state);
   if (overlayEl && state && Number.isFinite(Number(state.opacity))) {
     overlayEl.style.opacity = String(Math.min(1, Math.max(0.25, Number(state.opacity))));
   }

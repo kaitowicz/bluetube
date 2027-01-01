@@ -6,8 +6,8 @@
   const viz = document.getElementById('viz');
   const bg = document.getElementById('bgCanvas');
   const fxCfg = window.getSettings?.() || {};
-  // bg + bgStyle + vizStyle podmieniamy na żywo (poll co ~0.5s) — zmiana
-  // w Ustawieniach nie wymaga przeładowania okna; viz/cracks wymagają reloadu
+  // cały wygląd podmieniamy na żywo (poll co ~0.5s) — żadna zmiana
+  // w Ustawieniach nie wymaga przeładowania okna
   let BG_ON = fxCfg.appearance?.bg !== false;
   let BG_STYLE = fxCfg.appearance?.bgStyle || 'aurora';
   let BG_THEME = fxCfg.appearance?.btheme || fxCfg.appearance?.bgTheme || 'ocean';
@@ -20,8 +20,8 @@
   let VIZ_DYNAMICS = vizDynamics(fxCfg.appearance?.vizDynamics ?? 50);
   let bgPoll = -1;
 
-  const VIZ_ON = fxCfg.appearance?.viz !== false;
-  const CRACKS_ON = fxCfg.appearance?.cracks === true;
+  let VIZ_ON = fxCfg.appearance?.viz !== false;
+  let CRACKS_ON = fxCfg.appearance?.cracks === true;
   const DPR = Math.min(window.devicePixelRatio || 1, 2);
 
   /* ================= ambient background — silnik modów =================
@@ -161,6 +161,14 @@
     VIZ_STYLE = a.vizStyle || 'bars';
     VIZ_SENS = (a.vizSensitivity ?? 100) / 100;
     VIZ_DYNAMICS = vizDynamics(a.vizDynamics ?? 50);
+    const nextVizOn = a.viz !== false;
+    if (nextVizOn !== VIZ_ON) {
+      VIZ_ON = nextVizOn;
+      viz.style.display = VIZ_ON ? '' : 'none';
+      if (VIZ_ON) resizeViz();
+      else { vctx.clearRect(0, 0, VW, VH); clearCracks(); }
+    }
+    CRACKS_ON = a.cracks === true;
     const nextBtheme = a.btheme || a.bgTheme;
     if (nextBtheme && nextBtheme !== BG_THEME) {
       BG_THEME = nextBtheme;
@@ -513,7 +521,28 @@
 
   /* ================= main loop ================= */
 
+  // okno w trayu — zamykamy kontekst audio wizualizera i puszczamy pamięć canvasów
+  window.__fxReleaseHidden = () => {
+    try { resetVizAudio(); } catch (_) {}
+    try {
+      if (bg) { bg.width = 0; bg.height = 0; }
+      if (viz) { viz.width = 0; viz.height = 0; }
+      if (crackCv) { crackCv.width = 0; crackCv.height = 0; }
+    } catch (_) {}
+  };
+
+  let wasHidden = false;
   function tick(now) {
+    if (document.hidden) {
+      wasHidden = true;
+      requestAnimationFrame(tick);
+      return;
+    }
+    if (wasHidden) {
+      wasHidden = false;
+      resizeBg();
+      resizeViz();
+    }
     try {
       drawBg(now / 1000);
       drawViz(now / 1000);

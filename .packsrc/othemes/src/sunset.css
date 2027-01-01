@@ -1,0 +1,32 @@
+/* name: Sunset */
+/* motyw nakładki — zachód słońca: ciepły gradient, słońce nad horyzontem */
+.overlay {
+  grid-template-columns: 58px 1fr;
+  gap: 13px;
+  padding: 12px 46px 12px 12px;
+  border-radius: 18px;
+  border: 1px solid rgba(253, 186, 116, .55);
+  background:
+    url("{{svg:sunset-sun.svg}}") no-repeat right 0 bottom 0 / auto 84px,
+    linear-gradient(150deg, rgba(76, 29, 58, .97), rgba(26, 12, 44, .98));
+  box-shadow:
+    0 0 26px rgba(251, 113, 133, .3),
+    0 16px 34px rgba(0, 0, 0, .6),
+    inset 0 1px 0 rgba(255, 220, 180, .3);
+}
+.overlay .art {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 2px solid rgba(253, 186, 116, .8);
+  box-shadow: 0 0 18px rgba(251, 113, 133, .55), 0 8px 18px rgba(0, 0, 0, .45);
+}
+.overlay .meta strong { color: #fff3e6; text-shadow: 0 0 12px rgba(251, 113, 133, .55); }
+.overlay .meta small { color: #f3b7a1; }
+.overlay .progress { height: 6px; border-radius: 99px; background: rgba(253, 186, 116, .22); }
+.overlay .fill {
+  border-radius: 99px;
+  background: linear-gradient(90deg, #f97316, #fb7185 55%, #c084fc);
+  box-shadow: 0 0 12px rgba(251, 113, 133, .75);
+}
+.overlay .time { color: #e0b3a8; }

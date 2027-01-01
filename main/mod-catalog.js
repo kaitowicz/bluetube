@@ -19,9 +19,10 @@ const SCAN_DIRS = [
   ['wthemes', 'wtheme'],
   ['qthemes', 'qtheme'],
   ['pthemes', 'ptheme'],
+  ['othemes', 'otheme'],
   ['langs', 'lang'],
 ];
-const EXT_BY_KIND = { theme: '.json', btheme: '.json', anim: '.js', viz: '.js', wtheme: '.css', qtheme: '.css', ptheme: '.css', lang: '.json' };
+const EXT_BY_KIND = { theme: '.json', btheme: '.json', anim: '.js', viz: '.js', wtheme: '.css', qtheme: '.css', ptheme: '.css', otheme: '.css', lang: '.json' };
 const MODHUB_MANIFEST_URLS = [
   'https://raw.githubusercontent.com/kaitowicz/bluetube-mods/main/manifest.json',
   'https://raw.githubusercontent.com/kaitowicz/bluetube/main/modhub/manifest.json',
@@ -66,16 +67,16 @@ const isAllowedHost = (rawHost) => {
   return MOD_URL_ALLOWED_HOSTS.some((d) => host === d || host.endsWith('.' + d));
 };
 
-const collectModFiles = (dir, out = { bthemes: [], themes: [], anims: [], vizs: [], wthemes: [], qthemes: [], pthemes: [], cthemes: [], langs: [] }) => {
+const collectModFiles = (dir, out = { bthemes: [], themes: [], anims: [], vizs: [], wthemes: [], qthemes: [], pthemes: [], othemes: [], cthemes: [], langs: [] }) => {
   let entries = [];
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return out; }
   for (const e of entries) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) { collectModFiles(p, out); continue; }
     if (!e.isFile()) continue;
-    const m = p.replace(/\\/g, '/').match(/\/(bthemes|themes|anims|vizs|wthemes|qthemes|pthemes|cthemes|langs)\/[^/]+\.(json|js|css)$/i);
+    const m = p.replace(/\\/g, '/').match(/\/(bthemes|themes|anims|vizs|wthemes|qthemes|pthemes|othemes|cthemes|langs)\/[^/]+\.(json|js|css)$/i);
     if (!m) continue;
-    const bucket = { bthemes: 'bthemes', themes: 'themes', anims: 'anims', vizs: 'vizs', wthemes: 'wthemes', qthemes: 'qthemes', pthemes: 'pthemes', cthemes: 'cthemes', langs: 'langs' }[m[1].toLowerCase()];
+    const bucket = { bthemes: 'bthemes', themes: 'themes', anims: 'anims', vizs: 'vizs', wthemes: 'wthemes', qthemes: 'qthemes', pthemes: 'pthemes', othemes: 'othemes', cthemes: 'cthemes', langs: 'langs' }[m[1].toLowerCase()];
     if (bucket) out[bucket].push(p);
   }
   return out;
@@ -120,7 +121,7 @@ module.exports = function createModCatalog({ fs: fsDep, getUserDataDir, net, she
           let actualKind = kind;
           if (dir === 'cthemes' || dir === 'themes' || dir === 'bthemes') actualKind = jsonThemeKind(parsed) || kind;
           let name = parsed?.name || id;
-          if (!parsed && (kind === 'wtheme' || kind === 'qtheme' || kind === 'ptheme')) {
+          if (!parsed && (kind === 'wtheme' || kind === 'qtheme' || kind === 'ptheme' || kind === 'otheme')) {
             // nazwa z opcjonalnego markera /* name: ... */ na początku pliku
             try { name = fsimpl.readFileSync(filePath, 'utf8').slice(0, 400).match(/\/\*\s*name\s*:\s*([^*]+?)\s*\*\//)?.[1]?.trim() || id; } catch (_) {}
           }
@@ -137,6 +138,14 @@ module.exports = function createModCatalog({ fs: fsDep, getUserDataDir, net, she
 
   // scalone arkusze motywów widgetu dla /wthemes.css — raz na wersję katalogu
   let wthemesCache = null;
+  // surowy CSS wybranego moda (qtheme/ptheme/otheme) — dla osobnych okien (nakładka)
+  const modCss = (kind, id) => {
+    if (!id) return '';
+    const m = scanMods().find((x) => x.kind === kind && x.id === id);
+    if (!m) return '';
+    try { return fsimpl.readFileSync(m.path, 'utf8'); } catch (_) { return ''; }
+  };
+
   const wthemesCss = () => {
     if (wthemesCache) return wthemesCache;
     wthemesCache = scanMods().filter((m) => m.kind === 'wtheme')
@@ -183,7 +192,7 @@ module.exports = function createModCatalog({ fs: fsDep, getUserDataDir, net, she
   };
 
   const importModZip = async (zipPath) => {
-    const result = { ok: true, bthemes: 0, themes: 0, anims: 0, vizs: 0, wthemes: 0, qthemes: 0, pthemes: 0, langs: 0, errors: [] };
+    const result = { ok: true, bthemes: 0, themes: 0, anims: 0, vizs: 0, wthemes: 0, qthemes: 0, pthemes: 0, othemes: 0, langs: 0, errors: [] };
     const tmp = path.join(os.tmpdir(), `bluetube-mods-${Date.now()}`);
     const destRoot = userModsDir();
     try {
@@ -225,7 +234,7 @@ module.exports = function createModCatalog({ fs: fsDep, getUserDataDir, net, she
             if (kind === 'anim' && !srcText.includes('drawMod_')) throw new Error('brak drawMod_');
             if (kind === 'viz' && !srcText.includes('drawViz_')) throw new Error('brak drawViz_');
             if (kind === 'wtheme' && !srcText.includes('data-theme')) throw new Error('brak data-theme');
-            if ((kind === 'qtheme' || kind === 'ptheme') && !srcText.includes('{')) throw new Error('brak reguł CSS');
+            if ((kind === 'qtheme' || kind === 'ptheme' || kind === 'otheme') && !srcText.includes('{')) throw new Error('brak reguł CSS');
             if (kind === 'lang') {
               const j = JSON.parse(srcText);
               if (!j || typeof j.strings !== 'object' || !j.strings) throw new Error('brak obiektu strings');
@@ -245,8 +254,9 @@ module.exports = function createModCatalog({ fs: fsDep, getUserDataDir, net, she
       install('wtheme', 'wthemes', files.wthemes);
       install('qtheme', 'qthemes', files.qthemes);
       install('ptheme', 'pthemes', files.pthemes);
+      install('otheme', 'othemes', files.othemes);
       install('lang', 'langs', files.langs);
-      if (!result.bthemes && !result.themes && !result.anims && !result.vizs && !result.wthemes && !result.qthemes && !result.pthemes && !result.langs) result.ok = false;
+      if (!result.bthemes && !result.themes && !result.anims && !result.vizs && !result.wthemes && !result.qthemes && !result.pthemes && !result.othemes && !result.langs) result.ok = false;
     } catch (err) {
       result.ok = false;
       result.errors.push(err.message || String(err));
@@ -356,7 +366,7 @@ module.exports = function createModCatalog({ fs: fsDep, getUserDataDir, net, she
     });
   };
 
-  return { scanMods, wthemesCss, invalidate, importModZip, registerIpc };
+  return { scanMods, modCss, wthemesCss, invalidate, importModZip, registerIpc };
 };
 
 module.exports._internals = { isUnsafeArchiveEntry, isAllowedHost, isPrivateIp, jsonThemeKind, collectModFiles };

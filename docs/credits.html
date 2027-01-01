@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Podziękowania — bluetube music</title>
+  <meta name="description" content="Osoby i projekty, które wspomogły rozwój bluetube music.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="bluetube music">
+  <meta property="og:title" content="Podziękowania — bluetube music">
+  <meta property="og:description" content="Osoby i projekty, które wspomogły rozwój bluetube music.">
+  <meta property="og:image" content="screenshots/home.webp">
+  <style>
+    :root {
+      --bg: #07101f;
+      --surface: #0d192b;
+      --surface-2: #111f34;
+      --line: #1e3452;
+      --text: #edf4ff;
+      --muted: #a8b7cc;
+      --blue: #69c7ff;
+      --blue-strong: #168de2;
+      --yellow: #f6c85f;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", Aptos, system-ui, sans-serif;
+      line-height: 1.55;
+    }
+    img { max-width: 100%; display: block; }
+    a { color: inherit; }
+    button, a { font: inherit; }
+    :focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+    .container { width: min(1120px, calc(100% - 40px)); margin-inline: auto; }
+    .skip-link {
+      position: fixed; left: 12px; top: -50px; z-index: 100;
+      background: var(--text); color: var(--bg); padding: 8px 12px;
+    }
+    .skip-link:focus { top: 12px; }
+
+    .nav {
+      position: sticky; top: 0; z-index: 50;
+      border-bottom: 1px solid var(--line);
+      background: rgba(7, 16, 31, .96);
+    }
+    .nav-inner {
+      height: 72px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 20px;
+    }
+    .brand {
+      display: inline-flex; align-items: center; gap: 11px;
+      text-decoration: none; font-weight: 750; letter-spacing: -.02em;
+    }
+    .brand img { width: 38px; height: 38px; }
+    .nav-links { display: flex; align-items: center; gap: 22px; }
+    .nav-links a {
+      text-decoration: none; color: var(--muted); font-size: 14px;
+    }
+    .nav-links a:hover { color: var(--text); }
+    .nav-links a[aria-current="page"] { color: var(--text); }
+    .nav-links .github,
+    .nav-links .reddit {
+      color: var(--text); border: 1px solid var(--line);
+      border-radius: 8px; padding: 8px 12px;
+    }
+    .nav-links .reddit:hover { border-color: var(--blue); color: var(--blue); }
+    .lang {
+      border: 1px solid var(--line); background: transparent;
+      color: var(--text); border-radius: 7px; padding: 7px 9px;
+      cursor: pointer;
+    }
+
+    h1, h2, h3, p { margin-top: 0; }
+    .page-head { padding: 72px 0 40px; }
+    .page-head h1 {
+      margin: 8px 0 14px;
+      font-size: clamp(40px, 6vw, 62px);
+      line-height: 1.02; letter-spacing: -.05em;
+    }
+    .page-head p { max-width: 560px; margin: 0; color: var(--muted); font-size: 18px; }
+    .kicker {
+      color: var(--blue); font-size: 12px;
+      font-weight: 800; letter-spacing: .12em; text-transform: uppercase;
+    }
+
+    .credits-section { padding: 0 0 88px; }
+    .credits-grid { display: grid; grid-template-columns: 1fr; gap: 14px; max-width: 560px; }
+    .credit-card {
+      display: flex; gap: 20px; align-items: flex-start;
+      padding: 24px; border: 1px solid transparent; border-radius: 12px;
+      background: var(--surface);
+    }
+    .credit-logo {
+      width: 64px; height: 64px; flex: none; object-fit: contain;
+      border-radius: 12px; border: 1px solid var(--line);
+      background: var(--surface-2); padding: 5px;
+    }
+    .credit-logo-fallback {
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 20px; color: var(--blue); padding: 0;
+    }
+    .credit-body { flex: 1; min-width: 0; }
+    .credit-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap; margin-bottom: 8px;
+    }
+    .credit-body h3 { margin: 0; font-size: 20px; }
+    .credit-body h3 span { color: var(--muted); font-weight: 600; }
+    .credit-body p { margin: 0 0 14px; color: var(--muted); }
+    .credit-links { display: flex; gap: 10px 18px; flex-wrap: wrap; align-items: center; font-size: 14px; }
+    .credit-link {
+      display: inline-flex; align-items: center; gap: 8px;
+      color: var(--blue); text-decoration: none;
+    }
+    .credit-link:hover span { text-decoration: underline; }
+    .credit-link img {
+      width: 26px; height: 26px; flex: none; border-radius: 50%;
+      border: 1px solid var(--line); background: var(--surface-2); object-fit: cover;
+    }
+    .credit-license {
+      display: inline-block; font-size: 12px; color: var(--muted);
+      border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px;
+      white-space: nowrap;
+    }
+
+    footer {
+      border-top: 1px solid var(--line); padding: 28px 0;
+      color: var(--muted); font-size: 13px;
+    }
+    .footer-inner { display: flex; justify-content: space-between; gap: 20px; }
+    footer a { text-decoration: none; }
+    footer a:hover { color: var(--text); }
+
+    @media (max-width: 680px) {
+      .container { width: min(100% - 28px, 1120px); }
+      .nav-inner { height: 64px; }
+      .brand { font-size: 15px; }
+      .brand img { width: 34px; height: 34px; }
+      .nav-links a:not(.github):not(.reddit) { display: none; }
+      .nav-links { gap: 7px; }
+      .page-head { padding: 48px 0 32px; }
+      .page-head p { font-size: 16px; }
+      .footer-inner { flex-direction: column; }
+    }
+  </style>
+</head>
+<body data-page="credits">
+  <a class="skip-link" href="#main">Przejdź do treści</a>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="bluetube.svg" alt="Logo bluetube music">
+        <span>bluetube music</span>
+      </a>
+      <nav class="nav-links" aria-label="Nawigacja">
+        <a href="index.html#new" data-i18n="nav_new">Nowości</a>
+        <a href="index.html#features" data-i18n="nav_features">Funkcje</a>
+        <a href="index.html#download" data-i18n="nav_download">Pobierz</a>
+        <a href="credits.html" data-i18n="nav_credits" aria-current="page">Podziękowania</a>
+        <button class="lang" id="langToggle" type="button" aria-label="Zmień język / Change language">EN</button>
+        <a class="github" href="https://github.com/kaitowicz/bluetube">GitHub ↗</a>
+        <a class="reddit" href="https://www.reddit.com/r/bluetube/" target="_blank" rel="noopener noreferrer">Reddit ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="container page-head">
+      <span class="kicker" data-i18n="creditsKicker">Podziękowania</span>
+      <h1 data-i18n="creditsTitle">Dziękujemy za pomoc</h1>
+      <p data-i18n="creditsSub">Osoby i projekty, które wspomogły rozwój bluetube music.</p>
+    </div>
+    <section class="credits-section">
+      <div class="container">
+        <div id="creditsList" class="credits-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <span data-i18n="footerNote">bluetube music — nieoficjalny projekt, niepowiązany z Google ani YouTube.</span>
+      <span><a href="credits.html" data-i18n="nav_credits">Podziękowania</a> · <a href="https://github.com/kaitowicz/bluetube">GitHub</a> · <a href="https://github.com/kaitowicz/bluetube/blob/main/LICENSE" data-i18n="fLicense">Licencja</a></span>
+    </div>
+  </footer>
+  <script src="i18n.js"></script>
+  <script src="credits.js"></script>
+</body>
+</html>

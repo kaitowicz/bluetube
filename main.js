@@ -17,11 +17,17 @@ const createNpServer = require('./main/np-server');
 const createYtAuth = require('./main/yt-auth');
 const createYtMedia = require('./main/yt-media');
 const createYtLibrary = require('./main/yt-library');
+const createSpotifyImport = require('./main/spotify-import');
 const createLastfm = require('./main/lastfm');
+const createListenbrainz = require('./main/listenbrainz');
 const createOverlay = require('./main/overlay');
 const { toPlainNotes } = require('./main/update-notes');
 
 const execFileAsync = promisify(execFile);
+
+// --expose-gc daje rendererowi window.gc() — po schowaniu do traya zwalniamy
+// nieużywane obiekty, zamiast czekać na rzadkie pełne GC.
+app.commandLine.appendSwitch('js-flags', '--expose-gc');
 
 const T0 = Date.now();
 const lap = (label) => console.log(`[boot] ${label}: ${Date.now() - T0}ms`);
@@ -50,6 +56,16 @@ const showMainWindow = () => {
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+};
+
+// Okno schowane do traya: włączamy throttling rAF/timerów i renderer może
+// zwolnić pamięć (cache, DOM, nieaktywny bufor audio). Po pokazaniu wracamy
+// do trybu bez throttlingu, żeby nic nie przycinało odtwarzania i UI.
+const setMainWindowHidden = (hidden) => {
+  const win = getMainWindow();
+  if (!win) return;
+  try { win.webContents.setBackgroundThrottling(hidden); } catch (_) {}
+  try { win.webContents.send('win:visibility', !hidden); } catch (_) {}
 };
 
 const createTray = () => {
@@ -106,12 +122,19 @@ const library = createYtLibrary({
   getClient: auth.client,
 });
 
+const spotifyImport = createSpotifyImport({
+  getClient: auth.client,
+  getMainWindow,
+  sendToMain,
+});
+
 const np = createNpServer({
   rendererDir: path.join(__dirname, 'renderer'),
   getWThemesCss: modCatalog.wthemesCss,
 });
 
 const lastfm = createLastfm({ app, net, shell, getMainWindow, sendToMain });
+const listenbrainz = createListenbrainz({ app, net, version: app.getVersion() });
 
 const overlay = createOverlay({
   app,
@@ -119,6 +142,7 @@ const overlay = createOverlay({
   screen,
   globalShortcut,
   getMainWindow,
+  getOthemeCss: (id) => modCatalog.modCss('otheme', id),
 });
 
 /* ---------- przyciski podglądu na pasku zadań (Windows, setThumbarButtons) ---------- */
@@ -227,8 +251,16 @@ const createWindow = () => {
   mainWindow.on('blur', syncOverlayFocus);
   mainWindow.on('minimize', syncOverlayFocus);
   mainWindow.on('restore', syncOverlayFocus);
-  mainWindow.on('hide', () => overlay.setMainActive(false));
-  mainWindow.on('show', syncOverlayFocus);
+  mainWindow.on('hide', () => {
+    overlay.setMainActive(false);
+    overlay.setSuspended?.(true);
+    setMainWindowHidden(true);
+  });
+  mainWindow.on('show', () => {
+    syncOverlayFocus();
+    overlay.setSuspended?.(false);
+    setMainWindowHidden(false);
+  });
   mainWindow.on('maximize', () => sendToMain('win:max-state', true));
   mainWindow.on('unmaximize', () => sendToMain('win:max-state', false));
   // X w titlebarze = schowaj do traya (apka gra dalej w tle);
@@ -382,8 +414,10 @@ ipcMain.on('mini:command', (_e, cmd) => {
 modCatalog.registerIpc(ipcMain);
 auth.registerIpc(ipcMain);
 library.registerIpc(ipcMain);
+spotifyImport.registerIpc(ipcMain);
 media.registerIpc(ipcMain);
 lastfm.registerIpc(ipcMain);
+listenbrainz.registerIpc(ipcMain);
 overlay.registerIpc(ipcMain);
 
 ipcMain.on('discord:presence', (_e, data) => { discord.update(data).catch(() => {}); });
@@ -425,6 +459,7 @@ app.whenReady().then(async () => {
   lap('window-created');
   discord.init();
   lastfm.init();
+  listenbrainz.init();
   // client YTMusic inicjalizuje się w tle — nie blokuje otwarcia okna;
   // IPC handlery same zawołają client() gdy będą potrzebne
   auth.client().then(() => {
@@ -470,6 +505,7 @@ app.on('before-quit', () => {
   auth.cleanup();
   media.cleanup();
   lastfm.cleanup();
+  listenbrainz.cleanup();
   overlay.cleanup();
   np.stop();
   tray?.destroy();

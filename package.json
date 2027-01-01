@@ -1,7 +1,7 @@
 {
   "name": "bluetube-music",
   "productName": "bluetube music",
-  "version": "3.6.0",
+  "version": "3.7.1",
   "description": "bluetube music — klient YouTube Music na desktop",
   "main": "main.js",
   "scripts": {
@@ -13,6 +13,7 @@
     "appId": "com.kaitowicz.bluetube",
     "electronDist": "vendor/electron",
     "productName": "bluetube music",
+    "artifactName": "bluetube-music-Setup-${version}.${ext}",
     "directories": {
       "output": "dist"
     },
@@ -29,6 +30,7 @@
       "icon.ico",
       "icon.png",
       "bluetube.svg",
+      "LICENSE-MELODY-SHIFT",
       "package.json"
     ],
     "extraResources": [

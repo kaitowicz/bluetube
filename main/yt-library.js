@@ -350,8 +350,46 @@ module.exports = function createLibrary({ app, dialog, fs: fsDep, path: pathDep,
         .map((i) => ({ videoId: i?.videoId || null, setVideoId: i?.setVideoId || null }))
         .filter((v) => v.videoId && v.setVideoId);
       if (!videos.length) return 'STATUS_SUCCEEDED';
-      const res = await (await client()).removePlaylistItems(playlistId, videos);
-      return res?.status || res;
+      const id = String(playlistId || '').replace(/^VL/, '');
+      if (!id) throw new Error('Brak identyfikatora playlisty.');
+      // Ulubione (LM/LL) to nie zwykła playlista — YouTube odrzuca edycję z błędem 400.
+      if (id === 'LM' || id === 'LL') {
+        throw new Error('Z playlisty Ulubione usuwa się utwory przez „nie lubię”.');
+      }
+      const y = await client();
+      const okStatus = (res) => {
+        const s = res?.status ?? res;
+        return typeof s === 'string' ? s.includes('SUCCEEDED') : !!s;
+      };
+      const isPrecondition = (error) => /HTTP 400|precondition/i.test(String(error?.message || ''));
+      const attempt = async (list) => {
+        try {
+          const res = await y.removePlaylistItems(playlistId, list);
+          return { ok: okStatus(res), res };
+        } catch (error) {
+          if (!isPrecondition(error)) throw error;
+          return { ok: false, error };
+        }
+      };
+      const first = await attempt(videos);
+      if (first.ok) return first.res?.status || first.res;
+      // setVideoId mógł się przedawnić (playlista zmieniona w innym miejscu).
+      // Pobieramy świeżą listę i dopasowujemy wpisy jeszcze raz, potem jedna ponowna próba.
+      const fresh = await y.getPlaylist(id, { limit: 200 }).catch(() => null);
+      const tracks = (fresh?.tracks || []).filter((t) => t.setVideoId);
+      const bySet = new Map(tracks.map((t) => [t.setVideoId, t]));
+      const freshItems = [];
+      for (const item of videos) {
+        const found = bySet.get(item.setVideoId) || tracks.find((t) => t.videoId === item.videoId);
+        if (found && !freshItems.some((f) => f.setVideoId === found.setVideoId)) {
+          freshItems.push({ videoId: found.videoId || item.videoId, setVideoId: found.setVideoId });
+        }
+      }
+      if (freshItems.length) {
+        const second = await attempt(freshItems);
+        if (second.ok) return second.res?.status || second.res;
+      }
+      throw new Error('YouTube odrzucił usunięcie utworu z playlisty. Otwórz playlistę ponownie i spróbuj jeszcze raz.');
     }));
 
     ipcMain.handle('yt:export-playlist', (_e, data, defaultName) => exportPlaylist(data, defaultName));

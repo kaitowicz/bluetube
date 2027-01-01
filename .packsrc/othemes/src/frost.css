@@ -1,0 +1,45 @@
+/* name: Frost */
+/* motyw nakładki — lód i szron: chłodne szkło, kryształowa ramka, śnieżynka */
+.overlay {
+  grid-template-columns: 60px 1fr;
+  gap: 13px;
+  padding: 12px 42px 12px 12px;
+  border-radius: 16px;
+  border: 1px solid rgba(191, 230, 255, .45);
+  background:
+    url("{{svg:snowflake.svg}}") no-repeat right 8px center / auto 54px,
+    linear-gradient(135deg, rgba(255, 255, 255, .16), transparent 40%),
+    linear-gradient(160deg, rgba(22, 48, 78, .96), rgba(7, 17, 32, .98));
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, .08),
+    0 0 26px rgba(125, 211, 252, .28),
+    0 16px 34px rgba(0, 0, 0, .55),
+    inset 0 1px 0 rgba(255, 255, 255, .35);
+}
+.overlay .art {
+  width: 60px;
+  height: 60px;
+  border-radius: 12px;
+  border: 2px solid rgba(191, 230, 255, .6);
+  box-shadow: 0 0 16px rgba(125, 211, 252, .45), 0 8px 18px rgba(0, 0, 0, .45);
+}
+.overlay .meta strong { color: #eaf7ff; letter-spacing: .4px; text-shadow: 0 0 12px rgba(125, 211, 252, .5); }
+.overlay .meta small { color: #a5cde8; }
+.overlay .progress { height: 6px; border-radius: 3px; background: rgba(191, 230, 255, .18); }
+.overlay .progress::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.overlay .progress { position: relative; }
+.overlay .progress::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .35), transparent);
+  background-size: 60px 100%;
+  background-repeat: no-repeat;
+}
+.overlay .fill {
+  border-radius: 3px;
+  background: linear-gradient(90deg, #38bdf8, #a5f3fc 70%, #ffffff);
+  box-shadow: 0 0 12px rgba(125, 211, 252, .8);
+}
+.overlay .time { color: #9cc4df; }

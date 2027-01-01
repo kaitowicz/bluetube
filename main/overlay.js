@@ -15,17 +15,21 @@ const MARGIN = 24;
 const DEFAULT_SHORTCUT = 'CommandOrControl+Alt+O';
 const POSITIONS = ['top-left', 'top-right', 'bottom-left', 'bottom-right', 'top-center', 'bottom-center'];
 
-module.exports = function createOverlay({ app, BrowserWindow, screen, globalShortcut, preloadPath, htmlPath } = {}) {
+module.exports = function createOverlay({ app, BrowserWindow, screen, globalShortcut, preloadPath, htmlPath, getOthemeCss } = {}) {
   let win = null;
   let state = null;
-  let opts = { enabled: false, opacity: 90, position: 'top-right' };
+  let opts = { enabled: false, opacity: 90, position: 'top-right', theme: '', hideFromCapture: true };
+  let themeId = '';
+  let themeCss = '';
   let userHidden = false;
   let mainActive = true;
+  let suspended = false; // okno bluetube w trayu — nakładka może być w ogóle zamknięta
   let preview = false;
   let shortcut = '';
   let shortcutOk = false;
   let ipcRegistered = false;
   let lastPosKey = '';
+  let lastCaptureHidden = true;
 
   const clampOpacity = (pct) => {
     const n = Number(pct);
@@ -49,14 +53,23 @@ module.exports = function createOverlay({ app, BrowserWindow, screen, globalShor
     return { x: Math.round(x), y: Math.round(y), width: OVERLAY_W, height: OVERLAY_H };
   };
 
+  // CSS motywu nakładki (mods/othemes/*.css) — czytany raz na zmianę id motywu
+  const currentThemeCss = () => {
+    if (opts.theme !== themeId) {
+      themeId = opts.theme;
+      try { themeCss = themeId && typeof getOthemeCss === 'function' ? (getOthemeCss(themeId) || '') : ''; } catch (_) { themeCss = ''; }
+    }
+    return themeCss;
+  };
+
   const pushState = () => {
     if (!win || win.isDestroyed()) return;
     // Krycie idzie do renderera (CSS opacity) — setOpacity na przezroczystym oknie
     // w Windows psuje rysowanie i okno staje się niewidoczne.
-    try { win.webContents.send('overlay:state', { ...(state || { clear: true }), opacity: clampOpacity(opts.opacity) }); } catch (_) {}
+    try { win.webContents.send('overlay:state', { ...(state || { clear: true }), opacity: clampOpacity(opts.opacity), theme: opts.theme, css: currentThemeCss() }); } catch (_) {}
   };
 
-  const shouldShow = () => IS_WINDOWS && opts.enabled && !userHidden && (!mainActive || preview) && !!state && !!(state.title || state.artist);
+  const shouldShow = () => IS_WINDOWS && opts.enabled && !suspended && !userHidden && (!mainActive || preview) && !!state && !!(state.title || state.artist);
 
   const applyVisibility = () => {
     if (!win || win.isDestroyed()) return;
@@ -75,6 +88,14 @@ module.exports = function createOverlay({ app, BrowserWindow, screen, globalShor
       try { win.showInactive(); } catch (_) { try { win.show(); } catch (_) {} }
     }
     pushState();
+  };
+
+  const applyCaptureProtection = () => {
+    const hidden = opts.hideFromCapture !== false;
+    if (hidden === lastCaptureHidden) return;
+    lastCaptureHidden = hidden;
+    if (!win || win.isDestroyed()) return;
+    try { win.setContentProtection(hidden); } catch (_) {}
   };
 
   const createWindow = () => {
@@ -109,8 +130,9 @@ module.exports = function createOverlay({ app, BrowserWindow, screen, globalShor
     try { win.setAlwaysOnTop(true, 'screen-saver'); } catch (_) {}
     // kliknięcia i ruch myszy przechodzą przez nakładkę do gry
     try { win.setIgnoreMouseEvents(true, { forward: true }); } catch (_) {}
-    // ukrycie w nagraniach ekranu / streamach (WDA_EXCLUDEFROMCAPTURE na Windows 10 2004+)
-    try { win.setContentProtection(true); } catch (_) {}
+    // ukrycie w nagraniach ekranu / streamach (WDA_EXCLUDEFROMCAPTURE na Windows 10 2004+) — wyłączalne w Ustawieniach
+    lastCaptureHidden = opts.hideFromCapture !== false;
+    try { win.setContentProtection(lastCaptureHidden); } catch (_) {}
     win.loadFile(htmlPath || path.join(__dirname, '..', 'renderer', 'overlay.html'));
     win.once('ready-to-show', () => { applyVisibility(); });
     win.webContents.on('did-finish-load', () => { pushState(); applyVisibility(); });
@@ -127,6 +149,8 @@ module.exports = function createOverlay({ app, BrowserWindow, screen, globalShor
         enabled: !!o.enabled,
         opacity: Number.isFinite(Number(o.opacity)) ? Math.min(100, Math.max(25, Number(o.opacity))) : opts.opacity,
         position: POSITIONS.includes(o.position) ? o.position : opts.position,
+        theme: typeof o.theme === 'string' ? o.theme : opts.theme,
+        hideFromCapture: o.hideFromCapture !== false,
       };
     }
     if (!prevEnabled && opts.enabled) userHidden = false;
@@ -140,6 +164,22 @@ module.exports = function createOverlay({ app, BrowserWindow, screen, globalShor
         position: Number(data.position) || 0,
         duration: Number(data.duration) || 0,
       };
+    }
+    if (!suspended && IS_WINDOWS && opts.enabled && state && (!win || win.isDestroyed())) createWindow();
+    applyCaptureProtection();
+    applyVisibility();
+  };
+
+  // okno bluetube schowane do traya — zamykamy okno nakładki, żeby nie trzymało
+  // osobnego procesu renderera w tle; po powrocie tworzymy je znowu z tym samym stanem
+  const setSuspended = (active) => {
+    const next = !!active;
+    if (next === suspended) return;
+    suspended = next;
+    if (suspended) {
+      if (win && !win.isDestroyed()) { try { win.destroy(); } catch (_) {} }
+      win = null;
+      return;
     }
     if (IS_WINDOWS && opts.enabled && state && (!win || win.isDestroyed())) createWindow();
     applyVisibility();
@@ -229,7 +269,7 @@ module.exports = function createOverlay({ app, BrowserWindow, screen, globalShor
   void app;
   void DEFAULT_SHORTCUT;
 
-  return { registerIpc, update, setShortcut, setMainActive, setPreview, setRecording, status, cleanup };
+  return { registerIpc, update, setShortcut, setMainActive, setSuspended, setPreview, setRecording, status, cleanup };
 };
 
 module.exports.IS_WINDOWS = IS_WINDOWS;

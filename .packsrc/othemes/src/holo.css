@@ -1,0 +1,61 @@
+/* name: Holo */
+/* motyw nakładki — holograficzna folia: opalizująca tafla, tęczowe pasy światła */
+.overlay {
+  grid-template-columns: 60px 1fr;
+  gap: 13px;
+  padding: 12px 18px 12px 12px;
+  border-radius: 18px;
+  border: 1.5px solid transparent;
+  background:
+    url("{{svg:holo-ribbon.svg}}") center / 100% 100% no-repeat padding-box,
+    radial-gradient(120% 160% at 0% 0%, rgba(103, 232, 249, .28), transparent 55%),
+    radial-gradient(120% 160% at 100% 100%, rgba(251, 113, 133, .26), transparent 55%),
+    linear-gradient(160deg, rgba(28, 22, 58, .97), rgba(8, 7, 20, .98));
+  box-shadow:
+    0 0 26px rgba(192, 132, 252, .38),
+    0 16px 34px rgba(0, 0, 0, .6),
+    inset 0 1px 0 rgba(255, 255, 255, .22);
+  background-origin: border-box;
+}
+.overlay::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 17px;
+  padding: 1.5px;
+  background: linear-gradient(120deg, #67e8f9, #c084fc, #fb7185, #fde68a, #67e8f9);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: holoSpin 5s linear infinite;
+  pointer-events: none;
+}
+@keyframes holoSpin {
+  50% { filter: hue-rotate(80deg) brightness(1.2); }
+}
+.overlay .art {
+  width: 60px;
+  height: 60px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, .65);
+  box-shadow: 0 0 18px rgba(192, 132, 252, .55), 0 8px 18px rgba(0, 0, 0, .45);
+}
+.overlay .meta strong {
+  color: #f8f7ff;
+  letter-spacing: .4px;
+  text-shadow: 0 0 12px rgba(192, 132, 252, .65);
+}
+.overlay .meta small {
+  background: linear-gradient(90deg, #67e8f9, #c084fc, #fb7185);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 600;
+}
+.overlay .progress { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, .14); }
+.overlay .fill {
+  border-radius: 99px;
+  background: linear-gradient(90deg, #67e8f9, #c084fc 45%, #fb7185 80%, #fde68a);
+  box-shadow: 0 0 12px rgba(192, 132, 252, .7);
+}
+.overlay .time { color: #b8b1e6; }

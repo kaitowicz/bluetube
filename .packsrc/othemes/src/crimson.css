@@ -1,0 +1,41 @@
+/* name: Crimson */
+/* motyw nakładki — krwista czerwień: czarna stal, ostre krawędzie, ślady pazurów */
+.overlay {
+  grid-template-columns: 56px 1fr;
+  gap: 12px;
+  padding: 12px 48px 12px 12px;
+  border-radius: 4px;
+  border: 1px solid rgba(225, 29, 72, .7);
+  background:
+    url("{{svg:crimson-claw.svg}}") no-repeat right 4px center / auto 62px,
+    radial-gradient(100% 150% at 0% 50%, rgba(190, 18, 60, .35), transparent 60%),
+    linear-gradient(160deg, rgba(30, 8, 14, .98), rgba(7, 3, 5, .99));
+  box-shadow:
+    0 0 0 1px rgba(255, 93, 122, .12),
+    0 0 28px rgba(225, 29, 72, .38),
+    0 16px 34px rgba(0, 0, 0, .65),
+    inset 0 1px 0 rgba(255, 130, 150, .25);
+}
+.overlay .art {
+  width: 56px;
+  height: 56px;
+  border-radius: 3px;
+  border: 2px solid rgba(225, 29, 72, .85);
+  filter: saturate(1.15) contrast(1.05);
+  box-shadow: 0 0 18px rgba(225, 29, 72, .6), 0 8px 18px rgba(0, 0, 0, .5);
+}
+.overlay .meta strong {
+  color: #ffe8ec;
+  font-size: 14px;
+  font-style: italic;
+  letter-spacing: .5px;
+  text-shadow: 0 0 14px rgba(225, 29, 72, .65);
+}
+.overlay .meta small { color: #d98a99; }
+.overlay .progress { height: 6px; border-radius: 2px; background: rgba(225, 29, 72, .2); }
+.overlay .fill {
+  border-radius: 2px;
+  background: linear-gradient(90deg, #7f0d24, #e11d48 55%, #ffb3c1);
+  box-shadow: 0 0 14px rgba(225, 29, 72, .85);
+}
+.overlay .time { color: #c77f8d; }

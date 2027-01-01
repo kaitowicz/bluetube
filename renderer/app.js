@@ -82,6 +82,32 @@ async function refreshLastfmStatus() {
   return lastfmState.status;
 }
 
+/* ---------- ListenBrainz (now playing + scrobbling, ten sam próg co Last.fm) ---------- */
+const lbState = {
+  status: { connected: false, username: '', pending: 0 },
+};
+let scTab = 'lastfm'; // aktywna zakładka w karcie Last.fm / ListenBrainz
+let settingsSection = 'general'; // aktywna kategoria w Ustawieniach
+const lbErrorKey = (code) => ({
+  missing_token: 'lbErrMissingToken',
+  invalid_token: 'lbErrInvalidToken',
+  network: 'lbErrNetwork',
+  api_error: 'lbErrApi',
+  rate_limited: 'lbErrQueued',
+  queued: 'lbErrQueued',
+  email_unverified: 'lbErrEmailUnverified',
+  not_connected: 'lbErrNotConnected',
+  invalid_track: 'lbErrInvalidTrack',
+}[code] || 'lbErrApi');
+async function refreshLbStatus() {
+  try {
+    const st = await window.ytmusic?.lbGetStatus?.();
+    if (st && typeof st === 'object') lbState.status = { ...lbState.status, ...st };
+  } catch (_) {}
+  if (lbState.status?.connected && lastfmState.track && !lastfmState.track.lbNowPlayingSent) lastfmSendNowPlaying();
+  return lbState.status;
+}
+
 const parseDurationSeconds = (value) => {
   if (typeof value === 'number' && Number.isFinite(value) && value > 0) return Math.round(value);
   const str = String(value || '').trim();
@@ -103,18 +129,22 @@ const lastfmTrackMeta = (item) => {
 
 function lastfmSendNowPlaying() {
   const tr = lastfmState.track;
-  if (!tr || tr.nowPlayingSent) return;
-  if (!lastfmState.status?.connected) return;
+  if (!tr) return;
   if (!tr.title || !tr.artist) return;
-  tr.nowPlayingSent = true;
-  try {
-    window.ytmusic?.lastfmNowPlaying?.({
-      title: tr.title,
-      artist: tr.artist,
-      ...(tr.album ? { album: tr.album } : {}),
-      ...(tr.duration > 0 ? { duration: tr.duration } : {}),
-    });
-  } catch (_) {}
+  const payload = {
+    title: tr.title,
+    artist: tr.artist,
+    ...(tr.album ? { album: tr.album } : {}),
+    ...(tr.duration > 0 ? { duration: tr.duration } : {}),
+  };
+  if (lastfmState.status?.connected && !tr.nowPlayingSent) {
+    tr.nowPlayingSent = true;
+    try { window.ytmusic?.lastfmNowPlaying?.(payload); } catch (_) {}
+  }
+  if (lbState.status?.connected && !tr.lbNowPlayingSent) {
+    tr.lbNowPlayingSent = true;
+    try { window.ytmusic?.lbNowPlaying?.(payload); } catch (_) {}
+  }
 }
 
 function lastfmOnTrack(item) {
@@ -130,6 +160,7 @@ function lastfmOnTrack(item) {
     playedMs: 0,
     scrobbled: false,
     nowPlayingSent: false,
+    lbNowPlayingSent: false,
     lastTick: performance.now(),
   };
   lastfmSendNowPlaying();
@@ -139,7 +170,7 @@ function lastfmScrobbleTrack() {
   const tr = lastfmState.track;
   if (!tr || tr.scrobbled) return;
   if (!tr.title || !tr.artist) { tr.scrobbled = true; return; }
-  if (!lastfmState.status?.connected) return;
+  if (!lastfmState.status?.connected && !lbState.status?.connected) return;
   tr.scrobbled = true;
   const payload = {
     title: tr.title,
@@ -148,13 +179,24 @@ function lastfmScrobbleTrack() {
     ...(tr.duration > 0 ? { duration: tr.duration } : {}),
     timestamp: tr.timestamp,
   };
-  Promise.resolve(window.ytmusic?.lastfmScrobble?.(payload))
-    .then((res) => {
-      if (!res) return;
-      if (res.queued) { toast(t('lastfmErrQueued')); return; }
-      if (res.ok === false) toast(t(lastfmErrorKey(res.code)));
-    })
-    .catch(() => { toast(t('lastfmErrNetwork')); });
+  if (lastfmState.status?.connected) {
+    Promise.resolve(window.ytmusic?.lastfmScrobble?.(payload))
+      .then((res) => {
+        if (!res) return;
+        if (res.queued) { toast(t('lastfmErrQueued')); return; }
+        if (res.ok === false) toast(t(lastfmErrorKey(res.code)));
+      })
+      .catch(() => { toast(t('lastfmErrNetwork')); });
+  }
+  if (lbState.status?.connected) {
+    Promise.resolve(window.ytmusic?.lbScrobble?.(payload))
+      .then((res) => {
+        if (!res) return;
+        if (res.queued) { toast(t(lbErrorKey(res.code))); return; }
+        if (res.ok === false) toast(t(lbErrorKey(res.code)));
+      })
+      .catch(() => { toast(t('lbErrNetwork')); });
+  }
 }
 
 function lastfmTick(now) {
@@ -329,9 +371,40 @@ const rowHtml = (item, opts = {}) => `
 
 /* ---------- Rendering ---------- */
 
+const navMorphEl = document.querySelector('.nav-morph');
+const navListEl = document.querySelector('.nav');
+const navReduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let navMorphInit = false;
+function placeNavMorph(instant) {
+  if (!navMorphEl || !navListEl) return;
+  const act = navListEl.querySelector('.nav-item.active');
+  if (!act || !act.offsetWidth) { navMorphEl.classList.remove('ready'); return; }
+  if (instant) navMorphEl.classList.add('no-anim');
+  navMorphEl.style.left = `${act.offsetLeft}px`;
+  navMorphEl.style.top = `${act.offsetTop}px`;
+  navMorphEl.style.width = `${act.offsetWidth}px`;
+  navMorphEl.style.height = `${act.offsetHeight}px`;
+  navMorphEl.classList.add('ready');
+  if (instant) { void navMorphEl.offsetWidth; navMorphEl.classList.remove('no-anim'); }
+}
+if (navListEl) {
+  new ResizeObserver(() => placeNavMorph(true)).observe(navListEl);
+  window.addEventListener('resize', () => placeNavMorph(true));
+}
 function setView(name) {
+  const prev = activeView;
   activeView = name;
   document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+  if (!navMorphInit) { placeNavMorph(true); navMorphInit = true; }
+  else {
+    placeNavMorph(false);
+    if (!navReduceMotion && navMorphEl && prev !== name) {
+      navMorphEl.classList.remove('flying');
+      void navMorphEl.offsetWidth;
+      navMorphEl.classList.add('flying');
+      setTimeout(() => navMorphEl.classList.remove('flying'), 560);
+    }
+  }
 }
 
 /* ----------Historia nawigacji (mysz: wstecz / w przód) ---------- */
@@ -549,12 +622,16 @@ function paintPlaylists(items) {
   content.innerHTML = `
     <div class="hero">
       <div><h1>${safe(t('yourPlaylists'))}</h1><p>${safe(t('playlistsFromAccount'))}</p></div>
-      <button class="btn btn-ghost" id="importPlaylistBtn">⇧ ${safe(t('importPlaylist'))}</button>
+      <div class="hero-actions">
+        <button class="btn btn-ghost" id="importPlaylistBtn">⇧ ${safe(t('importPlaylist'))}</button>
+        <button class="btn btn-primary" id="spotifyImportBtn">♪ ${safe(t('spotifyImport'))}</button>
+      </div>
     </div>
     ${items.length ? `<div class="card-grid">${items.map(cardHtml).join('')}</div>` : `<div class="empty">${safe(t('noPlaylists'))}</div>`}
   `;
   bindItems();
   $('#importPlaylistBtn').onclick = importPlaylistFlow;
+  $('#spotifyImportBtn').onclick = openSpotifyImportFlow;
 }
 
 // import playlisty z pliku JSON -> nowa playlista na koncie + utwory w paczkach
@@ -578,6 +655,194 @@ async function importPlaylistFlow() {
     toast(err.message || t('error'));
   }
 }
+
+/* ---------- import playlisty ze Spotify (binarka Melody Shift + scoring) ---------- */
+const spotifyModal = $('#spotifyModal');
+const spotifyUrlInput = $('#spotifyUrl');
+const spotifyStartBtn = $('#spotifyStart');
+const spotifyCloseBtn = $('#spotifyClose');
+const spotifyProgressEl = $('#spotifyProgress');
+const spotifyBarFill = $('#spotifyBarFill');
+const spotifyProgressText = $('#spotifyProgressText');
+const spotifyResultEl = $('#spotifyResult');
+const spotifyCreditLogo = $('#spotifyCreditLogo');
+const SPOTIFY_CREDIT_LOGO_URL = 'https://kaitowicz.github.io/bluetube/melody-shift-logo.ico';
+let spotifyCreditLogoTried = false;
+let spotifyImporting = false;
+let spotifyProgressBound = false;
+let spotifyFetchTimer = null;
+let spotifyFetchSeconds = 0;
+let spotifyLastAddCurrent = -1;
+
+const closeSpotifyModal = () => { if (!spotifyImporting) spotifyModal.classList.add('hidden'); };
+$('#spotifyModal .modal-backdrop').onclick = closeSpotifyModal;
+
+function spotifySetCloseLabel(key) {
+  spotifyCloseBtn.textContent = t(key);
+}
+
+spotifyCloseBtn.onclick = () => {
+  if (!spotifyImporting) { closeSpotifyModal(); return; }
+  if (spotifyCloseBtn.dataset.cancelling) return;
+  spotifyCloseBtn.dataset.cancelling = '1';
+  spotifySetCloseLabel('spotifyCancelling');
+  if (window.ytmusic.spotifyCancel) window.ytmusic.spotifyCancel().catch(() => {});
+};
+
+function spotifyStopFetchTimer() {
+  if (spotifyFetchTimer) { clearInterval(spotifyFetchTimer); spotifyFetchTimer = null; }
+}
+
+function spotifyLogReset() {
+  if (spotifyProgressText) spotifyProgressText.textContent = '';
+}
+
+function spotifyLogAppend(line) {
+  if (!spotifyProgressText) return;
+  spotifyProgressText.textContent = line;
+}
+
+function spotifySetProgress(pct, indeterminate) {
+  spotifyProgressEl.classList.remove('hidden');
+  spotifyProgressEl.classList.toggle('indeterminate', !!indeterminate);
+  spotifyBarFill.style.width = indeterminate ? '100%' : `${Math.max(0, Math.min(100, pct))}%`;
+}
+
+function spotifyHandleProgress(p) {
+  if (!spotifyImporting || !p) return;
+  if (p.stage === 'fetch') {
+    spotifySetProgress(0, true);
+    spotifyLogReset();
+    spotifyLogAppend(t('spotifyLogFetching'));
+    spotifyFetchSeconds = 0;
+    spotifyStopFetchTimer();
+    spotifyFetchTimer = setInterval(() => {
+      if (!spotifyImporting) { spotifyStopFetchTimer(); return; }
+      spotifyFetchSeconds += 2;
+      spotifyLogAppend(t('spotifyFetchingElapsed', { sec: spotifyFetchSeconds }));
+    }, 2000);
+  } else if (p.stage === 'search-start') {
+    spotifyStopFetchTimer();
+    spotifySetProgress(5, false);
+    spotifyLogAppend(t('spotifyLogSearchStart', { total: p.total || 0 }));
+  } else if (p.stage === 'search' && p.total) {
+    const pct = 5 + Math.round((p.current / p.total) * 85);
+    spotifySetProgress(pct, false);
+    if (p.ok === true) spotifyLogAppend(t('spotifyLogFound', { current: p.current, total: p.total, title: p.title || '', artist: p.artist || '', yt: p.ytTitle || p.title || '' }));
+    else if (p.ok === false) spotifyLogAppend(t('spotifyLogNotFound', { current: p.current, total: p.total, title: p.title || '', artist: p.artist || '' }));
+    else spotifyLogAppend(t('spotifySearching', { current: p.current, total: p.total, title: p.title || '' }));
+  } else if (p.stage === 'playlist') {
+    spotifyLogAppend(t('spotifyLogPlaylist', { name: p.name || '' }));
+  } else if (p.stage === 'add') {
+    const total = p.total || 1;
+    const pct = 90 + Math.round(((p.current || 0) / total) * 9);
+    spotifySetProgress(pct, false);
+    if ((p.current || 0) !== spotifyLastAddCurrent) {
+      spotifyLastAddCurrent = p.current || 0;
+      if (spotifyLastAddCurrent === 0) spotifyLogAppend(t('spotifyLogAddStart', { total }));
+      else spotifyLogAppend(t('spotifyLogAdd', { current: spotifyLastAddCurrent, total }));
+    }
+  } else if (p.stage === 'done') {
+    spotifyStopFetchTimer();
+    spotifySetProgress(100, false);
+    spotifyLogAppend(t('spotifyLogDone', { added: p.added || 0, total: p.total || 0, missing: p.notFound || 0 }));
+  } else if (p.stage === 'cancelled') {
+    spotifyStopFetchTimer();
+    spotifySetProgress(0, false);
+    spotifyLogAppend(t('spotifyCancelled'));
+  }
+}
+
+function paintSpotifyResult(r) {
+  const added = r.added || [];
+  const missing = r.notFound || [];
+  spotifyResultEl.innerHTML = `
+    <div class="spotify-summary">${safe(t('spotifySummary', { done: added.length, total: r.total, missing: missing.length }))}</div>
+    ${added.length ? `<div class="spotify-list-title">${safe(t('spotifyAddedTitle', { n: added.length }))}</div>
+      <ul class="spotify-list">${added.map((a) => `<li>✓ ${safe(a.title)} — ${safe(a.artist)}</li>`).join('')}</ul>` : ''}
+    ${missing.length ? `<div class="spotify-list-title">${safe(t('spotifyMissingTitle', { n: missing.length }))}</div>
+      <ul class="spotify-list spotify-missing">${missing.map((a) => `<li>✕ ${safe(a.title)} — ${safe(a.artist)}</li>`).join('')}</ul>` : ''}
+  `;
+  spotifyResultEl.classList.remove('hidden');
+}
+
+function loadSpotifyCreditLogo() {
+  if (!spotifyCreditLogo || spotifyCreditLogoTried) return;
+  spotifyCreditLogoTried = true;
+  spotifyCreditLogo.onload = () => spotifyCreditLogo.classList.remove('is-hidden');
+  spotifyCreditLogo.onerror = () => spotifyCreditLogo.classList.add('is-hidden');
+  spotifyCreditLogo.src = SPOTIFY_CREDIT_LOGO_URL;
+}
+
+function openSpotifyImportFlow() {
+  if (!state.loggedIn) { toast(t('loginToLike')); return; }
+  loadSpotifyCreditLogo();
+  spotifyUrlInput.value = '';
+  spotifyResultEl.classList.add('hidden');
+  spotifyResultEl.innerHTML = '';
+  spotifyStopFetchTimer();
+  spotifyProgressEl.classList.add('hidden');
+  spotifyBarFill.style.width = '0%';
+  spotifyProgressEl.classList.remove('indeterminate');
+  spotifyLogReset();
+  spotifyStartBtn.hidden = false;
+  spotifyStartBtn.disabled = false;
+  delete spotifyCloseBtn.dataset.cancelling;
+  spotifyCloseBtn.disabled = false;
+  spotifySetCloseLabel('close');
+  if (!spotifyProgressBound && window.ytmusic.onSpotifyProgress) {
+    window.ytmusic.onSpotifyProgress(spotifyHandleProgress);
+    spotifyProgressBound = true;
+  }
+  spotifyModal.classList.remove('hidden');
+  spotifyUrlInput.focus();
+}
+
+spotifyStartBtn.onclick = async () => {
+  if (spotifyImporting) return;
+  const url = spotifyUrlInput.value.trim();
+  if (!url) { toast(t('spotifyBadUrl')); return; }
+  spotifyImporting = true;
+  spotifyStartBtn.disabled = true;
+  spotifyStartBtn.hidden = true;
+  delete spotifyCloseBtn.dataset.cancelling;
+  spotifyCloseBtn.disabled = false;
+  spotifySetCloseLabel('cancel');
+  spotifyResultEl.classList.add('hidden');
+  spotifyLastAddCurrent = -1;
+  spotifyLogReset();
+  spotifySetProgress(0, true);
+  spotifyLogAppend(t('spotifyLogFetching'));
+  let succeeded = false;
+  try {
+    const r = await ytmusic.spotifyImport(url);
+    if (r && r.cancelled) {
+      spotifyStopFetchTimer();
+      spotifyProgressEl.classList.add('hidden');
+      spotifySetCloseLabel('close');
+      toast(t('spotifyCancelled'));
+      return;
+    }
+    succeeded = true;
+    spotifyStopFetchTimer();
+    spotifySetProgress(100, false);
+    paintSpotifyResult(r);
+    toast(t('spotifyImportDone', { name: r.name || '' }));
+    if (activeView === 'playlists') view('playlists');
+  } catch (err) {
+    spotifyStopFetchTimer();
+    spotifyProgressEl.classList.add('hidden');
+    toast(err.message || t('error'));
+  } finally {
+    spotifyStopFetchTimer();
+    spotifyImporting = false;
+    delete spotifyCloseBtn.dataset.cancelling;
+    spotifySetCloseLabel('close');
+    spotifyCloseBtn.disabled = false;
+    spotifyStartBtn.disabled = false;
+    spotifyStartBtn.hidden = succeeded;
+  }
+};
 
 async function renderPlaylists() {
   const key = 'playlists';
@@ -694,6 +959,12 @@ async function renderSettings() {
     if (c) lcfg = { ...lcfg, ...c };
   } catch (_) {}
   lastfmState.status = { ...lastfmState.status, ...lcfg };
+  let lbcfg = { ...lbState.status };
+  try {
+    const c = await ytmusic.lbGetStatus?.();
+    if (c) lbcfg = { ...lbcfg, ...c };
+  } catch (_) {}
+  lbState.status = { ...lbState.status, ...lbcfg };
   // mody tła (motywy .json + animacje .js) — selecty budowane dynamicznie
   let mods = [];
   try { mods = (await ytmusic.mods?.list?.()) || []; } catch (_) {}
@@ -712,6 +983,7 @@ async function renderSettings() {
   const vizMods = mods.filter((m) => m.kind === 'viz');
   const qthemeMods = mods.filter((m) => m.kind === 'qtheme');
   const pthemeMods = mods.filter((m) => m.kind === 'ptheme');
+  const othemeMods = mods.filter((m) => m.kind === 'otheme');
   const styleList = animMods.length ? animMods : Object.keys(BUILTIN_STYLE_KEYS).map((id) => ({ kind: 'anim', id, name: t(BUILTIN_STYLE_KEYS[id]) }));
   const bthemeList = bthemeMods.length ? bthemeMods : Object.keys(BUILTIN_BTHEME_KEYS).map((id) => ({ kind: 'btheme', id, name: t(BUILTIN_BTHEME_KEYS[id]) }));
   const vizStyleList = vizMods.length ? vizMods : Object.keys(BUILTIN_VIZ_KEYS).map((id) => ({ kind: 'viz', id, name: t(BUILTIN_VIZ_KEYS[id]) }));
@@ -722,11 +994,24 @@ async function renderSettings() {
   };
   const langMods = mods.filter((m) => m.kind === 'lang');
   const modRows = mods.length
-    ? mods.map((m) => `<div class="set-row set-mod-row"><span>${safe(modLabel(m))}</span><span class="set-val">${safe(t({ anim: 'modsAnimKind', viz: 'modsVizKind', btheme: 'modsBthemeKind', wtheme: 'modsWthemeKind', qtheme: 'modsQthemeKind', ptheme: 'modsPthemeKind', theme: 'modsThemeKind', lang: 'modsLangKind' }[m.kind] || 'modsThemeKind'))}</span>${m.priority === 1 ? `<button class="btn btn-ghost btn-sm set-mod-del" data-path="${safe(m.path)}">${safe(t('modsRemove'))}</button>` : `<span class="set-note">${safe(t('modsBuiltin'))}</span>`}</div>`).join('')
+    ? mods.map((m) => `<div class="set-row set-mod-row"><span>${safe(modLabel(m))}</span><span class="set-val">${safe(t({ anim: 'modsAnimKind', viz: 'modsVizKind', btheme: 'modsBthemeKind', wtheme: 'modsWthemeKind', qtheme: 'modsQthemeKind', ptheme: 'modsPthemeKind', otheme: 'modsOthemeKind', theme: 'modsThemeKind', lang: 'modsLangKind' }[m.kind] || 'modsThemeKind'))}</span>${m.priority === 1 ? `<button class="btn btn-ghost btn-sm set-mod-del" data-path="${safe(m.path)}">${safe(t('modsRemove'))}</button>` : `<span class="set-note">${safe(t('modsBuiltin'))}</span>`}</div>`).join('')
     : `<p class="set-desc">${safe(t('modsEmpty'))}</p>`;
   content.innerHTML = `
-    <div class="hero"><div><h1>${safe(t('nav_settings'))}</h1></div></div>
-    <div class="settings">
+    <div class="hero"><div><h1>${safe(t('nav_settings'))}</h1><p>${safe(t('settingsSub'))}</p></div></div>
+    <div class="settings-shell">
+      <nav class="settings-nav" role="tablist">
+        <span class="settings-morph" aria-hidden="true"></span>
+        <button type="button" class="settings-tile" data-set-nav="general" role="tab"><span class="st-icon">⚙</span><span class="st-body"><strong>${safe(t('setNavGeneral'))}</strong><small>${safe(t('setNavGeneralDesc'))}</small></span></button>
+        <button type="button" class="settings-tile" data-set-nav="playback" role="tab"><span class="st-icon">▶</span><span class="st-body"><strong>${safe(t('setPlayback'))}</strong><small>${safe(t('setPlaybackDesc'))}</small></span></button>
+        <button type="button" class="settings-tile" data-set-nav="appearance" role="tab"><span class="st-icon">✦</span><span class="st-body"><strong>${safe(t('setAppearance'))}</strong><small>${safe(t('setAppearanceDesc'))}</small></span></button>
+        <button type="button" class="settings-tile" data-set-nav="scrobbling" role="tab"><span class="st-icon">♫</span><span class="st-body"><strong>${safe(t('setNavScrobbling'))}</strong><small>${safe(t('setScrobblingDesc'))}</small></span></button>
+        <button type="button" class="settings-tile" data-set-nav="widget" role="tab"><span class="st-icon">◉</span><span class="st-body"><strong>${safe(t('setWidget'))}</strong><small>${safe(t('setWidgetDesc'))}</small></span></button>
+        <button type="button" class="settings-tile" data-set-nav="mini" role="tab"><span class="st-icon">▣</span><span class="st-body"><strong>${safe(t('setMini'))}</strong><small>${safe(t('setMiniDesc'))}</small></span></button>
+        <button type="button" class="settings-tile" data-set-nav="overlay" role="tab"><span class="st-icon">◱</span><span class="st-body"><strong>${safe(t('setOverlayShort'))}</strong><small>${safe(t('setOverlayDesc'))}</small></span></button>
+      </nav>
+      <div class="settings-panels">
+      <div class="set-panel" data-set-panel="general">
+        <div class="set-panel-head"><span class="set-panel-icon">⚙</span><div><h2>${safe(t('setNavGeneral'))}</h2><p>${safe(t('setNavGeneralDesc'))}</p></div></div>
       <section class="set-card">
         <h3>${safe(t('setLanguage'))}</h3>
         <select id="setLang" class="set-input">
@@ -745,8 +1030,16 @@ async function renderSettings() {
           <span id="setDiscordStatus" class="set-status ${dcfg.connected ? 'ok' : ''}">${safe(dcfg.connected ? t('setDiscordConnected') : t('setDiscordOff'))}</span>
         </div>
       </section>
+      </div>
+      <div class="set-panel" data-set-panel="scrobbling">
+        <div class="set-panel-head"><span class="set-panel-icon">♫</span><div><h2>${safe(t('setNavScrobbling'))}</h2><p>${safe(t('setScrobblingDesc'))}</p></div></div>
       <section class="set-card">
-        <h3>${safe(t('setLastfm'))}</h3>
+        <div class="set-tabs" role="tablist">
+          <span class="set-tab-morph" aria-hidden="true"></span>
+          <button type="button" class="set-tab ${scTab === 'lastfm' ? 'active' : ''}" data-sc-tab="lastfm" role="tab" aria-selected="${scTab === 'lastfm'}">${safe(t('setLastfm'))}</button>
+          <button type="button" class="set-tab ${scTab === 'listenbrainz' ? 'active' : ''}" data-sc-tab="listenbrainz" role="tab" aria-selected="${scTab === 'listenbrainz'}">${safe(t('setListenbrainz'))}</button>
+        </div>
+        <div class="set-tab-panel" data-sc-panel="lastfm" style="display:${scTab === 'lastfm' ? '' : 'none'}">
         <p class="set-desc">${safe(t('setLastfmSub'))}</p>
         <div class="set-row" style="flex-direction:column;align-items:stretch;gap:6px">
           <label for="setLastfmKey">${safe(t('setLastfmApiKey'))}</label>
@@ -769,68 +1062,146 @@ async function renderSettings() {
         </div>
         ${lcfg.pending > 0 ? `<p class="set-desc set-note">${safe(t('setLastfmPending', { n: lcfg.pending }))}</p>` : ''}
         <p id="setLastfmMsg" class="set-desc set-msg" style="display:none"></p>
+        </div>
+        <div class="set-tab-panel" data-sc-panel="listenbrainz" style="display:${scTab === 'listenbrainz' ? '' : 'none'}">
+          <p class="set-desc">${safe(t('setListenbrainzSub'))}</p>
+          <div class="set-row" style="flex-direction:column;align-items:stretch;gap:6px">
+            <label for="setLbToken">${safe(t('setLbToken'))}</label>
+            <input id="setLbToken" class="set-input" type="password" autocomplete="off" spellcheck="false" value="" placeholder="${safe(t('setLbTokenPlaceholder'))}" />
+          </div>
+          <p class="set-desc set-note">${safe(t('setLbTokenHint'))}</p>
+          <div class="set-row set-actions" style="margin-top:12px">
+            ${lbcfg.connected
+              ? `<button id="setLbDisconnect" class="btn btn-ghost btn-sm">${safe(t('setLbDisconnect'))}</button>`
+              : `<button id="setLbConnect" class="btn btn-primary btn-sm">${safe(t('setLbConnect'))}</button>`}
+            <span id="setLbStatus" class="set-status ${lbcfg.connected ? 'ok' : ''}">${safe(lbcfg.connected ? t('setLbConnected', { user: lbcfg.username || 'ListenBrainz' }) : t('setLbDisconnected'))}</span>
+          </div>
+          ${lbcfg.pending > 0 ? `<p class="set-desc set-note">${safe(t('setLbPending', { n: lbcfg.pending }))}</p>` : ''}
+          ${lbcfg.lastError === 'email_unverified' ? `<p class="set-desc set-note">${safe(t('lbErrEmailUnverified'))}</p>` : ''}
+          <p id="setLbMsg" class="set-desc set-msg" style="display:none"></p>
+        </div>
       </section>
+      </div>
+      <div class="set-panel" data-set-panel="playback">
+        <div class="set-panel-head"><span class="set-panel-icon">▶</span><div><h2>${safe(t('setPlayback'))}</h2><p>${safe(t('setPlaybackDesc'))}</p></div></div>
       <section class="set-card">
         <h3>${safe(t('setPlayback'))}</h3>
         <div class="set-row"><label for="setVolume">${safe(t('setDefaultVolume'))}</label><span id="setVolVal" class="set-val">${s.playback.volume}%</span></div>
         <input id="setVolume" class="set-range" type="range" min="0" max="100" value="${s.playback.volume}" />
+        <label class="set-check"><input type="checkbox" id="setNormalize" ${s.playback.normalize ? 'checked' : ''} /> ${safe(t('setNormalize'))}</label>
+        <p class="set-desc set-note">${safe(t('setNormalizeHint'))}</p>
       </section>
-      <section class="set-card">
-        <h3>${safe(t('setAppearance'))}</h3>
+      </div>
+      <div class="set-panel set-panel-appearance" data-set-panel="appearance">
+        <div class="set-panel-head"><span class="set-panel-icon">✦</span><div><h2>${safe(t('setAppearance'))}</h2><p>${safe(t('setAppearanceDesc'))}</p></div></div>
+      <section class="set-card set-card-box">
+        <h3 data-icon="◐">${safe(t('setCardBackground'))}</h3>
+        <p class="set-desc">${safe(t('setCardBackgroundDesc'))}</p>
         <label class="set-check"><input type="checkbox" id="setBg" ${s.appearance.bg ? 'checked' : ''} /> ${safe(t('setAnimatedBg'))}</label>
-        <div class="set-row" id="setBgStyleRow" style="display:${s.appearance.bg ? 'flex' : 'none'}"><label for="setBgStyle">${safe(t('setBgStyle'))}</label>
-          <select id="setBgStyle" class="set-input">
-            ${modOptions(styleList, s.appearance.bgStyle)}
-          </select>
+        <div id="setBgOpts" class="set-subgroup" style="display:${s.appearance.bg ? 'block' : 'none'}">
+          <div class="set-field">
+            <div class="set-row"><label for="setBgStyle">${safe(t('setBgStyle'))}</label>
+              <select id="setBgStyle" class="set-input">
+                ${modOptions(styleList, s.appearance.bgStyle)}
+              </select>
+            </div>
+            <p class="set-hint">${safe(t('setBgStyleHint'))}</p>
+          </div>
+          <div class="set-field">
+            <div class="set-row"><label for="setBgTheme">${safe(t('setBgTheme'))}</label>
+              <select id="setBgTheme" class="set-input">
+                ${modOptions(bthemeList, s.appearance.btheme)}
+              </select>
+            </div>
+            <p class="set-hint">${safe(t('setBgThemeHint'))}</p>
+          </div>
         </div>
-        <div class="set-row" id="setBgThemeRow" style="display:${s.appearance.bg ? 'flex' : 'none'}"><label for="setBgTheme">${safe(t('setBgTheme'))}</label>
-          <select id="setBgTheme" class="set-input">
-            ${modOptions(bthemeList, s.appearance.btheme)}
-          </select>
-        </div>
+      </section>
+      <section class="set-card set-card-box">
+        <h3 data-icon="▥">${safe(t('setCardVisualizer'))}</h3>
+        <p class="set-desc">${safe(t('setCardVisualizerDesc'))}</p>
         <label class="set-check"><input type="checkbox" id="setViz" ${s.appearance.viz ? 'checked' : ''} /> ${safe(t('setVisualizer'))}</label>
-        <div class="set-row" id="setVizStyleRow" style="display:${s.appearance.viz ? 'flex' : 'none'}"><label for="setVizStyle">${safe(t('setVizStyle'))}</label>
-          <select id="setVizStyle" class="set-input">
-            ${modOptions(vizStyleList, s.appearance.vizStyle)}
-          </select>
+        <div id="setVizOpts" class="set-subgroup" style="display:${s.appearance.viz ? 'block' : 'none'}">
+          <div class="set-field">
+            <div class="set-row"><label for="setVizStyle">${safe(t('setVizStyle'))}</label>
+              <select id="setVizStyle" class="set-input">
+                ${modOptions(vizStyleList, s.appearance.vizStyle)}
+              </select>
+            </div>
+            <p class="set-hint">${safe(t('setVizStyleHint'))}</p>
+          </div>
+          <div class="set-field">
+            <div class="set-row"><label for="setVizSens">${safe(t('setVizSensitivity'))}</label><span id="setVizSensVal" class="set-val">${s.appearance.vizSensitivity ?? 100}%</span></div>
+            <input id="setVizSens" class="set-range" type="range" min="50" max="200" step="5" value="${s.appearance.vizSensitivity ?? 100}" />
+            <p class="set-hint">${safe(t('setVizSensitivityHint'))}</p>
+          </div>
+          <div class="set-field">
+            <div class="set-row"><label for="setVizDynamics">${safe(t('setVizDynamics'))}</label><span id="setVizDynamicsVal" class="set-val">${vizDynamics}%</span></div>
+            <input id="setVizDynamics" class="set-range" type="range" min="0" max="1000" step="10" value="${vizDynamics}" />
+            <p class="set-hint">${safe(t('setVizDynamicsHint'))}</p>
+          </div>
+          <label class="set-check" id="setCracksRow"><input type="checkbox" id="setCracks" ${s.appearance.cracks ? 'checked' : ''} /> ${safe(t('setCracks'))}</label>
+          <p class="set-hint">${safe(t('setCracksHint'))}</p>
         </div>
-        <div id="setVizSensWrap" style="display:${s.appearance.viz ? 'block' : 'none'}">
-          <div class="set-row"><label for="setVizSens">${safe(t('setVizSensitivity'))}</label><span id="setVizSensVal" class="set-val">${s.appearance.vizSensitivity ?? 100}%</span></div>
-          <input id="setVizSens" class="set-range" type="range" min="50" max="200" step="5" value="${s.appearance.vizSensitivity ?? 100}" />
-          <div class="set-row"><label for="setVizDynamics">${safe(t('setVizDynamics'))}</label><span id="setVizDynamicsVal" class="set-val">${vizDynamics}%</span></div>
-          <input id="setVizDynamics" class="set-range" type="range" min="0" max="1000" step="10" value="${vizDynamics}" />
-          <p class="set-desc">${safe(t('setVizDynamicsHint'))}</p>
+      </section>
+      <section class="set-card set-card-box">
+        <h3 data-icon="◫">${safe(t('setCardWindows'))}</h3>
+        <p class="set-desc">${safe(t('setCardWindowsDesc'))}</p>
+        <div class="set-field">
+          <div class="set-row"><label for="setTheme">${safe(t('setUiTheme'))}</label>
+            <select id="setTheme" class="set-input">
+              <option value="">${safe(t('themeDefault'))}</option>
+              ${colorThemeMods.map((o) => `<option value="${safe(o.id)}" ${o.id === (s.appearance.theme || '') ? 'selected' : ''}>${safe(o.name || o.id)}</option>`).join('')}
+              ${s.appearance.theme && !colorThemeMods.some((o) => o.id === s.appearance.theme) ? `<option value="${safe(s.appearance.theme)}" selected>${safe(s.appearance.theme)}</option>` : ''}
+            </select>
+          </div>
+          <p class="set-hint">${safe(t('setThemeHint'))}</p>
         </div>
-        <label class="set-check" id="setCracksRow" style="display:${s.appearance.viz ? 'flex' : 'none'}"><input type="checkbox" id="setCracks" ${s.appearance.cracks ? 'checked' : ''} /> ${safe(t('setCracks'))}</label>
-        <div class="set-row"><label for="setQueueTheme">${safe(t('setQueueTheme'))}</label>
-          <select id="setQueueTheme" class="set-input">
-            <option value="">${safe(t('themeDefault'))}</option>
-            ${qthemeMods.map((o) => `<option value="${safe(o.id)}" ${o.id === (s.appearance.queueTheme || '') ? 'selected' : ''}>${safe(o.name || o.id)}</option>`).join('')}
-            ${s.appearance.queueTheme && !qthemeMods.some((o) => o.id === s.appearance.queueTheme) ? `<option value="${safe(s.appearance.queueTheme)}" selected>${safe(s.appearance.queueTheme)}</option>` : ''}
-          </select>
+        <div class="set-field">
+          <div class="set-row"><label for="setPlayerTheme">${safe(t('setPlayerTheme'))}</label>
+            <select id="setPlayerTheme" class="set-input">
+              <option value="">${safe(t('themeDefault'))}</option>
+              ${pthemeMods.map((o) => `<option value="${safe(o.id)}" ${o.id === (s.appearance.playerTheme || '') ? 'selected' : ''}>${safe(o.name || o.id)}</option>`).join('')}
+              ${s.appearance.playerTheme && !pthemeMods.some((o) => o.id === s.appearance.playerTheme) ? `<option value="${safe(s.appearance.playerTheme)}" selected>${safe(s.appearance.playerTheme)}</option>` : ''}
+            </select>
+          </div>
+          <p class="set-hint">${safe(t('setPlayerThemeHint'))}</p>
         </div>
-        <div class="set-row"><label for="setPlayerTheme">${safe(t('setPlayerTheme'))}</label>
-          <select id="setPlayerTheme" class="set-input">
-            <option value="">${safe(t('themeDefault'))}</option>
-            ${pthemeMods.map((o) => `<option value="${safe(o.id)}" ${o.id === (s.appearance.playerTheme || '') ? 'selected' : ''}>${safe(o.name || o.id)}</option>`).join('')}
-            ${s.appearance.playerTheme && !pthemeMods.some((o) => o.id === s.appearance.playerTheme) ? `<option value="${safe(s.appearance.playerTheme)}" selected>${safe(s.appearance.playerTheme)}</option>` : ''}
-          </select>
+        <div class="set-field">
+          <div class="set-row"><label for="setQueueTheme">${safe(t('setQueueTheme'))}</label>
+            <select id="setQueueTheme" class="set-input">
+              <option value="">${safe(t('themeDefault'))}</option>
+              ${qthemeMods.map((o) => `<option value="${safe(o.id)}" ${o.id === (s.appearance.queueTheme || '') ? 'selected' : ''}>${safe(o.name || o.id)}</option>`).join('')}
+              ${s.appearance.queueTheme && !qthemeMods.some((o) => o.id === s.appearance.queueTheme) ? `<option value="${safe(s.appearance.queueTheme)}" selected>${safe(s.appearance.queueTheme)}</option>` : ''}
+            </select>
+          </div>
+          <p class="set-hint">${safe(t('setQueueThemeHint'))}</p>
         </div>
-        <div class="set-row"><label for="setTheme">${safe(t('setUiTheme'))}</label>
-          <select id="setTheme" class="set-input">
-            <option value="">${safe(t('themeDefault'))}</option>
-            ${colorThemeMods.map((o) => `<option value="${safe(o.id)}" ${o.id === (s.appearance.theme || '') ? 'selected' : ''}>${safe(o.name || o.id)}</option>`).join('')}
-            ${s.appearance.theme && !colorThemeMods.some((o) => o.id === s.appearance.theme) ? `<option value="${safe(s.appearance.theme)}" selected>${safe(s.appearance.theme)}</option>` : ''}
-          </select>
+        <div class="set-field">
+          <div class="set-row"><label for="setOverlayTheme">${safe(t('setOverlayTheme'))}</label>
+            <select id="setOverlayTheme" class="set-input">
+              <option value="">${safe(t('themeDefault'))}</option>
+              ${othemeMods.map((o) => `<option value="${safe(o.id)}" ${o.id === (s.appearance.overlayTheme || '') ? 'selected' : ''}>${safe(o.name || o.id)}</option>`).join('')}
+              ${s.appearance.overlayTheme && !othemeMods.some((o) => o.id === s.appearance.overlayTheme) ? `<option value="${safe(s.appearance.overlayTheme)}" selected>${safe(s.appearance.overlayTheme)}</option>` : ''}
+            </select>
+          </div>
+          <p class="set-hint">${safe(t('setOverlayThemeHint'))}</p>
         </div>
-        <div class="set-row set-actions" style="margin-top:14px">
+      </section>
+      <section class="set-card set-card-box">
+        <h3 data-icon="✚">${safe(t('setCardMods'))}</h3>
+        <p class="set-desc">${safe(t('setCardModsDesc'))}</p>
+        <div class="set-row set-actions" style="margin-top:0">
           <button id="setModsImport" class="btn btn-primary btn-sm">${safe(t('modsImport'))}</button>
           <button id="setModsHub" class="btn btn-ghost btn-sm">${safe(t('modsBrowse'))}</button>
           <button id="setModsFolder" class="btn btn-ghost btn-sm">${safe(t('modsOpenFolder'))}</button>
         </div>
         <div class="set-mod-list">${modRows}</div>
-        <p class="set-desc set-note">${safe(t('setReload'))} ${safe(t('modsReload'))}</p>
+        <p class="set-desc set-note">${safe(t('setReloadHint'))}</p>
       </section>
+      </div>
+      <div class="set-panel" data-set-panel="widget">
+        <div class="set-panel-head"><span class="set-panel-icon">◉</span><div><h2>${safe(t('setWidget'))}</h2><p>${safe(t('setWidgetDesc'))}</p></div></div>
       <section class="set-card">
         <h3>${safe(t('setWidget'))}</h3>
         <p class="set-desc">${safe(t('setWidgetSub'))}</p>
@@ -845,6 +1216,9 @@ async function renderSettings() {
         <button id="setWidgetEdit" class="btn btn-ghost btn-sm" style="margin-top:12px">${safe(t('setWidgetEdit'))}</button>
         <p class="set-desc set-note">${safe(t('setWidgetHint'))}</p>
       </section>
+      </div>
+      <div class="set-panel" data-set-panel="mini">
+        <div class="set-panel-head"><span class="set-panel-icon">▣</span><div><h2>${safe(t('setMini'))}</h2><p>${safe(t('setMiniDesc'))}</p></div></div>
       <section class="set-card">
         <h3>${safe(t('setMini'))}</h3>
         <p class="set-desc">${safe(t('setMiniSub'))}</p>
@@ -856,10 +1230,14 @@ async function renderSettings() {
         <label class="set-check"><input type="checkbox" id="setMiniProgress" ${s.mini.progress ? 'checked' : ''} /> ${safe(t('setMiniProgress'))}</label>
         <p class="set-desc set-note">${safe(t('setMiniHint'))}</p>
       </section>
+      </div>
+      <div class="set-panel" data-set-panel="overlay">
+        <div class="set-panel-head"><span class="set-panel-icon">◱</span><div><h2>${safe(t('setOverlay'))}</h2><p>${safe(t('setOverlayDesc'))}</p></div></div>
       <section class="set-card">
         <h3>${safe(t('setOverlay'))}</h3>
         <p class="set-desc">${safe(t('setOverlaySub'))}</p>
         <label class="set-check"><input type="checkbox" id="setOverlayOn" ${s.overlay.enabled ? 'checked' : ''} /> ${safe(t('setOverlayOn'))}</label>
+        <label class="set-check"><input type="checkbox" id="setOverlayHideCapture" ${s.overlay.hideFromCapture !== false ? 'checked' : ''} /> ${safe(t('setOverlayHideCapture'))}</label>
         <div class="set-row"><label for="setOverlayOpacity">${safe(t('setOverlayOpacity'))}</label><span id="setOverlayOpacityVal" class="set-val">${s.overlay.opacity}%</span></div>
         <input id="setOverlayOpacity" class="set-range" type="range" min="25" max="100" value="${s.overlay.opacity}" />
         <div class="set-row"><label for="setOverlayPosition">${safe(t('setOverlayPosition'))}</label>
@@ -874,7 +1252,122 @@ async function renderSettings() {
         </div>
         <p class="set-desc set-note">${safe(t('setOverlayHint'))}</p>
       </section>
+      </div>
+      </div>
     </div>`;
+
+  const morphEl = content.querySelector('.settings-morph');
+  const navEl = content.querySelector('.settings-nav');
+  const panelsEl = content.querySelector('.settings-panels');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tabMorphEl = content.querySelector('.set-tab-morph');
+  const tabsEl = content.querySelector('.set-tabs');
+  let tabMorphInit = false;
+  const placeTabMorph = (instant) => {
+    if (!tabMorphEl || !tabsEl) return;
+    const act = tabsEl.querySelector('.set-tab.active');
+    if (!act || !act.offsetWidth) { tabMorphEl.classList.remove('ready'); return; }
+    if (instant) tabMorphEl.classList.add('no-anim');
+    tabMorphEl.style.left = `${act.offsetLeft}px`;
+    tabMorphEl.style.width = `${act.offsetWidth}px`;
+    tabMorphEl.classList.add('ready');
+    if (instant) { void tabMorphEl.offsetWidth; tabMorphEl.classList.remove('no-anim'); }
+  };
+  let morphInit = false;
+  const placeMorph = (instant) => {
+    if (!morphEl || !navEl) return;
+    const act = navEl.querySelector('.settings-tile.active');
+    if (!act) return;
+    if (instant) morphEl.classList.add('no-anim');
+    morphEl.style.left = `${act.offsetLeft}px`;
+    morphEl.style.top = `${act.offsetTop}px`;
+    morphEl.style.width = `${act.offsetWidth}px`;
+    morphEl.style.height = `${act.offsetHeight}px`;
+    morphEl.classList.add('ready');
+    if (instant) { void morphEl.offsetWidth; morphEl.classList.remove('no-anim'); }
+  };
+  const selectSettingsSection = (name) => {
+    if (!content.querySelector(`[data-set-panel="${name}"]`)) name = 'general';
+    const changed = settingsSection !== name;
+    const prevPanel = content.querySelector(`[data-set-panel="${settingsSection}"]`);
+    const prevH = prevPanel && !prevPanel.hidden ? prevPanel.offsetHeight : 0;
+    settingsSection = name;
+    content.querySelectorAll('[data-set-nav]').forEach((b) => {
+      const on = b.dataset.setNav === name;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    const animate = changed && !reduceMotion && prevPanel && prevH > 0;
+    let ghost = null;
+    if (animate) {
+      panelsEl.querySelectorAll('.morph-ghost').forEach((g) => g.remove());
+      ghost = prevPanel.cloneNode(true);
+      ghost.removeAttribute('data-set-panel');
+      ghost.removeAttribute('hidden');
+      ghost.classList.add('morph-ghost');
+      ghost.style.height = `${prevH}px`;
+      ghost.addEventListener('animationend', () => ghost.remove(), { once: true });
+      panelsEl.appendChild(ghost);
+      panelsEl.style.transition = 'none';
+      panelsEl.style.height = `${prevH}px`;
+    } else {
+      clearTimeout(panelsEl._morphTimer);
+      panelsEl.style.transition = '';
+      panelsEl.style.height = '';
+      panelsEl.querySelectorAll('.morph-ghost').forEach((g) => g.remove());
+    }
+    content.querySelectorAll('[data-set-panel]').forEach((p) => {
+      p.hidden = p.dataset.setPanel !== name;
+    });
+    if (animate) {
+      const nextPanel = content.querySelector(`[data-set-panel="${name}"]`);
+      const nextH = nextPanel ? nextPanel.offsetHeight : 0;
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          panelsEl.style.transition = '';
+          panelsEl.style.height = `${nextH}px`;
+        });
+      });
+      clearTimeout(panelsEl._morphTimer);
+      panelsEl._morphTimer = setTimeout(() => {
+        panelsEl.style.height = '';
+        panelsEl.style.transition = '';
+        panelsEl.querySelectorAll('.morph-ghost').forEach((g) => g.remove());
+      }, 620);
+    }
+    if (!morphInit) { placeMorph(true); morphInit = true; }
+    else {
+      placeMorph(false);
+      if (!reduceMotion && morphEl) {
+        morphEl.classList.remove('flying');
+        void morphEl.offsetWidth;
+        morphEl.classList.add('flying');
+        setTimeout(() => morphEl.classList.remove('flying'), 600);
+      }
+    }
+    if (name === 'scrobbling') {
+      requestAnimationFrame(() => { placeTabMorph(!tabMorphInit); tabMorphInit = true; });
+    }
+  };
+  if (navEl) new ResizeObserver(() => placeMorph(true)).observe(navEl);
+  window.addEventListener('resize', () => { placeMorph(true); placeTabMorph(true); });
+  content.querySelectorAll('[data-set-nav]').forEach((b) => {
+    b.onclick = () => selectSettingsSection(b.dataset.setNav);
+  });
+  selectSettingsSection(settingsSection);
+  if (!window.__setCheckMorph) {
+    window.__setCheckMorph = true;
+    document.addEventListener('change', (e) => {
+      const inp = e.target;
+      if (!inp || !inp.matches || !inp.matches('.set-check input[type="checkbox"]')) return;
+      const lab = inp.closest('.set-check');
+      if (!lab || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      lab.classList.remove('pop');
+      void lab.offsetWidth;
+      lab.classList.add('pop');
+      setTimeout(() => lab.classList.remove('pop'), 520);
+    });
+  }
 
   $('#setLang').onchange = (e) => {
     window.saveSettings({ lang: e.target.value });
@@ -994,27 +1487,122 @@ async function renderSettings() {
     };
   }
 
+  /* ---------- karta Last.fm / ListenBrainz: przełączanie zakładek + obsługa ListenBrainz ---------- */
+  content.querySelectorAll('[data-sc-tab]').forEach((btn) => {
+    btn.onclick = () => {
+      if (scTab === btn.dataset.scTab) return;
+      scTab = btn.dataset.scTab;
+      content.querySelectorAll('[data-sc-tab]').forEach((b) => {
+        const on = b.dataset.scTab === scTab;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', String(on));
+      });
+      content.querySelectorAll('[data-sc-panel]').forEach((p) => {
+        p.style.display = p.dataset.scPanel === scTab ? '' : 'none';
+      });
+      const nextP = content.querySelector(`[data-sc-panel="${scTab}"]`);
+      if (nextP && !reduceMotion) {
+        nextP.classList.remove('sc-morph');
+        void nextP.offsetWidth;
+        nextP.classList.add('sc-morph');
+        setTimeout(() => nextP.classList.remove('sc-morph'), 600);
+      }
+      tabMorphInit = true;
+      if (tabMorphEl) {
+        placeTabMorph(false);
+        if (!reduceMotion) {
+          tabMorphEl.classList.remove('flying');
+          void tabMorphEl.offsetWidth;
+          tabMorphEl.classList.add('flying');
+          setTimeout(() => tabMorphEl.classList.remove('flying'), 520);
+        }
+      }
+    };
+  });
+
+  const setLbMsg = (text, isErr) => {
+    const el = $('#setLbMsg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.style.display = text ? '' : 'none';
+    el.classList.toggle('err', !!isErr);
+  };
+
+  const lbConnectBtn = $('#setLbConnect');
+  if (lbConnectBtn) {
+    lbConnectBtn.onclick = async () => {
+      const token = ($('#setLbToken')?.value || '').trim();
+      if (!token) {
+        const msg = t('lbErrMissingToken');
+        setLbMsg(msg, true);
+        toast(msg);
+        return;
+      }
+      lbConnectBtn.disabled = true;
+      const statusEl = $('#setLbStatus');
+      const prevText = statusEl.textContent;
+      statusEl.textContent = t('setLbConnecting');
+      statusEl.classList.remove('ok');
+      setLbMsg('', false);
+      try {
+        const res = await ytmusic.lbConnect?.(token);
+        if (res?.ok) {
+          lbState.status = { ...lbState.status, ...(res.status || {}) };
+          await refreshLbStatus();
+          toast(t('setLbConnected', { user: lbState.status.username || 'ListenBrainz' }));
+          renderSettings();
+          return;
+        }
+        const msg = t(lbErrorKey(res?.code || 'api_error'));
+        statusEl.textContent = prevText;
+        statusEl.classList.toggle('ok', !!lbState.status.connected);
+        setLbMsg(msg, true);
+        toast(msg);
+      } catch (_) {
+        const msg = t('lbErrNetwork');
+        statusEl.textContent = prevText;
+        setLbMsg(msg, true);
+        toast(msg);
+      }
+      lbConnectBtn.disabled = false;
+    };
+  }
+  const lbDisconnectBtn = $('#setLbDisconnect');
+  if (lbDisconnectBtn) {
+    lbDisconnectBtn.onclick = async () => {
+      try {
+        await ytmusic.lbDisconnect?.();
+        lbState.status = { ...lbState.status, connected: false, username: '' };
+        await refreshLbStatus();
+        toast(t('setLbLoggedOut'));
+        renderSettings();
+      } catch (_) {
+        toast(t('lbErrApi'));
+      }
+    };
+  }
+
   $('#setVolume').oninput = (e) => {
     const v = Number(e.target.value);
     $('#setVolVal').textContent = `${v}%`;
     window.saveSettings({ playback: { volume: v } });
     volLevel = v / 100;
-    audio.volume = volLevel;
+    audio.volume = effectiveVolume();
     audio.muted = false;
     syncVolumeUI();
   };
 
-  const reloadOnChange = (id, key) => {
-    $(id).onchange = (e) => {
-      window.saveSettings({ appearance: { [key]: e.target.checked } });
-      location.reload();
-    };
+  $('#setNormalize').onchange = (e) => {
+    window.saveSettings({ playback: { normalize: e.target.checked } });
+    normEnabled = !!e.target.checked;
+    applyNormalizedVolume(false);
+    if (normEnabled && state.current) requestLoudness(state.current, audio.src);
   };
-  // bg i styl tła przełączają się na żywo (fx.js polluje settings) — bez reloadu
+
+  // cały wygląd przełącza się na żywo (fx.js polluje settings) — bez reloadu okna
   $('#setBg').onchange = (e) => {
     window.saveSettings({ appearance: { bg: e.target.checked } });
-    $('#setBgStyleRow').style.display = e.target.checked ? 'flex' : 'none';
-    $('#setBgThemeRow').style.display = e.target.checked ? 'flex' : 'none';
+    $('#setBgOpts').style.display = e.target.checked ? 'block' : 'none';
   };
   $('#setBgStyle').onchange = (e) => window.saveSettings({ appearance: { bgStyle: e.target.value } });
   $('#setBgTheme').onchange = (e) => window.saveSettings({ appearance: { btheme: e.target.value } });
@@ -1030,8 +1618,11 @@ async function renderSettings() {
     $('#setVizDynamicsVal').textContent = `${v}%`;
     window.saveSettings({ appearance: { vizDynamics: v } });
   };
-  reloadOnChange('#setViz', 'viz');
-  reloadOnChange('#setCracks', 'cracks');
+  $('#setViz').onchange = (e) => {
+    window.saveSettings({ appearance: { viz: e.target.checked } });
+    $('#setVizOpts').style.display = e.target.checked ? 'block' : 'none';
+  };
+  $('#setCracks').onchange = (e) => window.saveSettings({ appearance: { cracks: e.target.checked } });
   // motywy kolejki i playera — CSS modów wstrzykiwany na żywo, bez reloadu
   $('#setQueueTheme').onchange = (e) => {
     window.saveSettings({ appearance: { queueTheme: e.target.value } });
@@ -1041,12 +1632,17 @@ async function renderSettings() {
     window.saveSettings({ appearance: { playerTheme: e.target.value } });
     refreshSkinMods();
   };
+  $('#setOverlayTheme').onchange = (e) => {
+    window.saveSettings({ appearance: { overlayTheme: e.target.value } });
+    syncOverlay(true);
+  };
   $('#setTheme').onchange = (e) => {
     window.saveSettings({ appearance: { theme: e.target.value } });
     refreshTheme();
   };
   enhanceSelect($('#setQueueTheme'));
   enhanceSelect($('#setPlayerTheme'));
+  enhanceSelect($('#setOverlayTheme'));
   enhanceSelect($('#setTheme'));
   enhanceSelect($('#setLang'));
   enhanceSelect($('#setBgStyle'));
@@ -1058,7 +1654,7 @@ async function renderSettings() {
     try {
       const r = await ytmusic.mods?.import?.();
       if (!r || r.canceled) return;
-      if (r.ok) toast(`${t('modsImported')}: ${r.bthemes + r.themes + r.anims + (r.vizs || 0) + (r.wthemes || 0) + (r.qthemes || 0) + (r.pthemes || 0)}`);
+      if (r.ok) toast(`${t('modsImported')}: ${r.bthemes + r.themes + r.anims + (r.vizs || 0) + (r.wthemes || 0) + (r.qthemes || 0) + (r.pthemes || 0) + (r.othemes || 0)}`);
       else toast(r.errors?.[0] ? `${t('modsBadFile')}: ${r.errors[0]}` : t('modsNothingFound'));
       renderSettings();
     } catch (err) {
@@ -1098,11 +1694,29 @@ async function renderSettings() {
     try { installed = new Set(((await ytmusic.mods?.list?.()) || []).map((m) => `${m.kind}:${m.id}`)); } catch (_) {}
     // manifest v1: theme=bg, ctheme=accent; v2+: btheme=bg, theme=UI
     const hubKind = (k) => (Number(r.version) >= 2 ? k : (k === 'theme' ? 'btheme' : k === 'ctheme' ? 'theme' : k));
-    const kindLabel = (k) => t({ theme: 'modsThemeKind', btheme: 'modsBthemeKind', anim: 'modsAnimKind', viz: 'modsVizKind', wtheme: 'modsWthemeKind', qtheme: 'modsQthemeKind', ptheme: 'modsPthemeKind', lang: 'modsLangKind' }[k] || 'modsThemeKind');
+    const kindLabel = (k) => t({ theme: 'modsThemeKind', btheme: 'modsBthemeKind', anim: 'modsAnimKind', viz: 'modsVizKind', wtheme: 'modsWthemeKind', qtheme: 'modsQthemeKind', ptheme: 'modsPthemeKind', otheme: 'modsOthemeKind', lang: 'modsLangKind' }[k] || 'modsThemeKind');
     const cb = Date.now();
     const shotUrl = (u) => `${u}${u.includes('?') ? '&' : '?'}v=${cb}`;
-    modHubDlCards.clear();
-    modHubList.innerHTML = `<div class="modhub-grid">${r.mods.map((m, i) => {
+    // filtr po kategoriach (kind z manifestu) — select w prawym górnym rogu popupu
+    const KIND_ORDER = ['theme', 'btheme', 'anim', 'viz', 'wtheme', 'qtheme', 'ptheme', 'otheme', 'lang'];
+    const kindsInHub = [...new Set(r.mods.map((m) => hubKind(m.kind)))].sort((a, b) => {
+      const ia = KIND_ORDER.indexOf(a);
+      const ib = KIND_ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
+    });
+    const filterSel = $('#modHubFilter');
+    filterSel.innerHTML = `<option value="">${safe(t('modsHubAll'))} (${r.mods.length})</option>` +
+      kindsInHub.map((k) => `<option value="${safe(k)}">${safe(kindLabel(k))} (${r.mods.filter((m) => hubKind(m.kind) === k).length})</option>`).join('');
+    filterSel.value = '';
+    filterSel._cselRebuild?.();
+    enhanceSelect(filterSel);
+    filterSel._cselSync?.();
+
+    const paintHub = (filter) => {
+      const items = r.mods.map((m, i) => ({ m, i })).filter(({ m }) => !filter || hubKind(m.kind) === filter);
+      modHubDlCards.clear();
+      if (!items.length) { modHubList.innerHTML = `<div class="empty">${safe(t('modsHubEmpty'))}</div>`; return; }
+      modHubList.innerHTML = `<div class="modhub-grid">${items.map(({ m, i }) => {
       const name = m.name || m.id || `mod ${i + 1}`;
       const mk = hubKind(m.kind);
       // w paczce nazwa pliku to m.id bez prefiksu kind (np. theme-bmw -> bmw.json),
@@ -1125,11 +1739,11 @@ async function renderSettings() {
         </div>
         <div class="mh-prog"><i></i></div>
       </div>`;
-    }).join('')}</div>`;
-    modHubList.querySelectorAll('.mh-shot[data-shot]').forEach((img) => {
-      img.onclick = () => openLightbox(img.dataset.shot, img.dataset.cap);
-    });
-    modHubList.querySelectorAll('.mh-get').forEach((btn) => {
+      }).join('')}</div>`;
+      modHubList.querySelectorAll('.mh-shot[data-shot]').forEach((img) => {
+        img.onclick = () => openLightbox(img.dataset.shot, img.dataset.cap);
+      });
+      modHubList.querySelectorAll('.mh-get').forEach((btn) => {
       const card = btn.closest('.mh-card');
       if (btn.dataset.url) {
         modHubDlCards.set(btn.dataset.url, {
@@ -1148,7 +1762,7 @@ async function renderSettings() {
           const res = await ytmusic.mods.importUrl(m.url);
           card?.querySelector('.mh-prog')?.classList.remove('on');
           if (res?.ok) {
-            const n = (res.bthemes || 0) + (res.themes || 0) + res.anims + (res.vizs || 0) + (res.wthemes || 0) + (res.qthemes || 0) + (res.pthemes || 0) + (res.langs || 0);
+            const n = (res.bthemes || 0) + (res.themes || 0) + res.anims + (res.vizs || 0) + (res.wthemes || 0) + (res.qthemes || 0) + (res.pthemes || 0) + (res.othemes || 0) + (res.langs || 0);
             toast(`${t('modsImported')}: ${n}`);
             if (card && !card.querySelector('.mh-badge')) {
               card.insertAdjacentHTML('afterbegin', `<span class="mh-badge">${safe(t('modsInstalled'))}</span>`);
@@ -1166,7 +1780,10 @@ async function renderSettings() {
           btn.textContent = t('modsGet');
         }
       };
-    });
+      });
+    };
+    filterSel.onchange = () => paintHub(filterSel.value);
+    paintHub('');
   };
   content.querySelectorAll('.set-mod-del').forEach((btn) => {
     btn.onclick = async () => {
@@ -1228,6 +1845,11 @@ async function renderSettings() {
   // nakładka w grach — zmiany działają od razu (syncOverlay wysyła opcje i stan)
   $('#setOverlayOn').onchange = (e) => {
     window.saveSettings({ overlay: { enabled: e.target.checked } });
+    lastOverlayKey = '';
+    syncOverlay();
+  };
+  $('#setOverlayHideCapture').onchange = (e) => {
+    window.saveSettings({ overlay: { hideFromCapture: e.target.checked } });
     lastOverlayKey = '';
     syncOverlay();
   };
@@ -1631,7 +2253,8 @@ async function loadCurrent() {
     const wasPlaying = !prevEl.paused && !prevEl.ended && !!prevEl.getAttribute('src');
     nextEl.src = url;
     nextEl.muted = prevEl.muted;
-    nextEl.volume = wasPlaying ? 0 : volLevel;
+    const nextTarget = volLevel * normGainOf(item);
+    nextEl.volume = wasPlaying ? 0 : nextTarget;
     if (pendingSeek != null && pendingSeek > 0) {
       const st = pendingSeek;
       nextEl.addEventListener('loadedmetadata', () => { nextEl.currentTime = st; }, { once: true });
@@ -1642,6 +2265,7 @@ async function loadCurrent() {
     audio = nextEl;
     loadFailStreak = 0;
     hideSwitchUI(seq);
+    if (normEnabled) requestLoudness(item, url);
     // watchdog: element twierdzi, że gra, ale nie leci ani sekunda (np. adres
     // bez ważnego tokenu). Wtedy czyścimy adres i próbujemy jeszcze raz.
     if (item.videoId && !item.localUrl && !isLocalUrl(url)) {
@@ -1674,7 +2298,7 @@ async function loadCurrent() {
 
     if (wasPlaying) {
       fadeTo(prevEl, prevEl.volume, 0, XF_MS, () => prevEl.pause());
-      fadeTo(nextEl, 0, volLevel, XF_MS, () => { nextEl.volume = volLevel; });
+      fadeTo(nextEl, 0, nextTarget, XF_MS, () => { nextEl.volume = nextTarget; });
     }
     lastfmOnTrack(item);
     updatePlayIcon();
@@ -1880,7 +2504,11 @@ function prev() {
 function wireAudioEvents(el) {
   el.addEventListener('play', updatePlayIcon);
   el.addEventListener('pause', updatePlayIcon);
-  el.addEventListener('ended', (e) => { if (e.target === audio && pendingLoads === 0) next(true); });
+  el.addEventListener('ended', (e) => {
+    if (e.target !== audio || pendingLoads !== 0) return;
+    if (sleepOnTrackEnd()) return;
+    next(true);
+  });
   el.addEventListener('loadedmetadata', (e) => {
     $('#duration').textContent = fmt(e.target.duration);
     if (e.target === audio) {
@@ -1985,6 +2613,142 @@ $('#repeatBtn').onclick = () => {
   $('#repeatBtn').title = t(`repeat${state.repeat === 'off' ? 'Off' : state.repeat === 'all' ? 'All' : 'One'}`);
 };
 let volLevel = Math.min(1, Math.max(0, (window.getSettings?.().playback?.volume ?? 80) / 100));
+
+/* ---------- Normalizacja głośności (pomiar LUFS w procesie głównym) ---------- */
+let normEnabled = !!window.getSettings?.().playback?.normalize;
+const normGains = new Map();
+const normKeyOf = (item) => (!item ? '' : item.localUrl ? `local:${item.localUrl}` : (item.videoId ? `yt:${item.videoId}` : ''));
+const normGainOf = (item) => {
+  if (!normEnabled || !item) return 1;
+  const g = normGains.get(normKeyOf(item));
+  return Number.isFinite(g) ? g : 1;
+};
+const effectiveVolume = () => Math.min(1, Math.max(0, volLevel * normGainOf(state.current)));
+function applyNormalizedVolume(ramp) {
+  if (!audio.src) return;
+  const target = effectiveVolume();
+  if (ramp) fadeTo(audio, audio.volume, target, 350);
+  else audio.volume = target;
+}
+async function requestLoudness(item, url) {
+  const key = normKeyOf(item);
+  if (!key || normGains.has(key)) return;
+  const localUrl = item.localUrl || (isLocalUrl(url) ? url : '');
+  const streamUrl = localUrl ? '' : url;
+  try {
+    const res = await window.ytmusic?.loudness?.({ videoId: item.videoId || '', localUrl, streamUrl });
+    if (res && Number.isFinite(res.gain)) {
+      normGains.set(key, res.gain);
+      if (normEnabled && state.current === item) applyNormalizedVolume(true);
+    }
+  } catch (_) {}
+}
+
+/* ---------- Sleep timer ---------- */
+const sleepState = { mode: null, until: 0, tracksLeft: 0 };
+let sleepInterval = null;
+const sleepRemainingLabel = (ms) => {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+};
+function sleepPaint() {
+  const btn = $('#sleepBtn');
+  const status = $('#sleepStatus');
+  const panel = $('#sleepPanel');
+  if (!btn || !status) return;
+  btn.classList.toggle('active', !!sleepState.mode || !!panel?.classList.contains('open'));
+  if (sleepState.mode === 'minutes') status.textContent = sleepRemainingLabel(sleepState.until - Date.now());
+  else if (sleepState.mode === 'tracks') status.textContent = t('sleepTracksLeft', { n: sleepState.tracksLeft });
+  else if (sleepState.mode === 'end') status.textContent = t('sleepEnd');
+  else status.textContent = '';
+  panel?.querySelectorAll('[data-sleep]').forEach((b) => {
+    const opt = b.dataset.sleep;
+    const on = (opt === 'end' && sleepState.mode === 'end')
+      || (opt.startsWith('tracks:') && sleepState.mode === 'tracks' && Number(opt.slice(7)) === sleepState.tracksLeft);
+    b.classList.toggle('active', !!on);
+  });
+}
+function sleepClear() {
+  if (sleepInterval) { clearInterval(sleepInterval); sleepInterval = null; }
+  sleepState.mode = null;
+  sleepState.until = 0;
+  sleepState.tracksLeft = 0;
+  sleepPaint();
+}
+function sleepStop() {
+  sleepClear();
+  audio.pause();
+  toast(t('sleepStops'));
+}
+// wołane przy końcu utworu; zwraca true, gdy timer przerwał odtwarzanie
+function sleepOnTrackEnd() {
+  if (sleepState.mode === 'end') { sleepStop(); return true; }
+  if (sleepState.mode === 'tracks') {
+    sleepState.tracksLeft -= 1;
+    if (sleepState.tracksLeft <= 0) { sleepStop(); return true; }
+    sleepPaint();
+  }
+  return false;
+}
+function sleepSet(option) {
+  sleepClear();
+  if (!option || option === 'off') return;
+  if (option === 'end') {
+    sleepState.mode = 'end';
+    toast(t('sleepSetEnd'));
+  } else if (option.startsWith('tracks:')) {
+    sleepState.mode = 'tracks';
+    sleepState.tracksLeft = Math.max(1, Number(option.slice(7)) || 1);
+    toast(t('sleepSetTracks', { n: sleepState.tracksLeft }));
+  } else {
+    const min = Number(option);
+    if (!(min > 0)) return;
+    sleepState.mode = 'minutes';
+    sleepState.until = Date.now() + min * 60000;
+    sleepInterval = setInterval(() => {
+      if (Date.now() >= sleepState.until) sleepStop();
+      else sleepPaint();
+    }, 500);
+    toast(t('sleepSetMinutes', { n: min }));
+  }
+  sleepPaint();
+}
+const sleepClosePanel = () => {
+  const panel = $('#sleepPanel');
+  if (!panel) return;
+  panel.classList.remove('open');
+  panel.setAttribute('aria-hidden', 'true');
+  $('#sleepBtn')?.setAttribute('aria-expanded', 'false');
+  sleepPaint();
+};
+(function wireSleepTimer() {
+  const btn = $('#sleepBtn');
+  const panel = $('#sleepPanel');
+  if (!btn || !panel) return;
+  btn.onclick = () => {
+    const open = !panel.classList.contains('open');
+    panel.classList.toggle('open', open);
+    panel.setAttribute('aria-hidden', String(!open));
+    btn.setAttribute('aria-expanded', String(open));
+    sleepPaint();
+  };
+  panel.querySelectorAll('[data-sleep]').forEach((optBtn) => {
+    optBtn.onclick = () => {
+      const opt = optBtn.dataset.sleep;
+      if (sleepState.mode === 'minutes' && opt === String(Math.round((sleepState.until - Date.now()) / 60000))) sleepClear();
+      else sleepSet(opt);
+      sleepClosePanel();
+    };
+  });
+  $('#sleepOff').onclick = () => { sleepClear(); sleepClosePanel(); };
+  document.addEventListener('click', (event) => {
+    if (!panel.classList.contains('open')) return;
+    if (event.target.closest('#sleepPanel') || event.target.closest('#sleepBtn')) return;
+    sleepClosePanel();
+  });
+  sleepPaint();
+})();
+
 function syncVolumeUI() {
   $('#volume').value = Math.round(volLevel * 100);
   $('#volume').style.setProperty('--val', `${$('#volume').value}%`);
@@ -1992,7 +2756,7 @@ function syncVolumeUI() {
 }
 $('#volume').oninput = (e) => {
   volLevel = e.target.value / 100;
-  audio.volume = volLevel;
+  audio.volume = effectiveVolume();
   e.target.style.setProperty('--val', `${e.target.value}%`);
   if (audio.muted && volLevel > 0) audio.muted = false;
   syncVolumeUI();
@@ -2002,7 +2766,7 @@ $('#muteBtn').onclick = () => {
   audio.muted = !audio.muted;
   syncVolumeUI();
 };
-audioA.volume = volLevel;
+audioA.volume = effectiveVolume();
 
 /* ---------- Mini player ---------- */
 function miniOpts() {
@@ -2072,6 +2836,8 @@ function overlayOpts() {
     enabled: !!o.enabled,
     opacity: Number.isFinite(Number(o.opacity)) ? Number(o.opacity) : 90,
     position: o.position || 'top-right',
+    theme: window.getSettings?.().appearance?.overlayTheme || '',
+    hideFromCapture: o.hideFromCapture !== false,
   };
 }
 
@@ -2082,8 +2848,8 @@ function syncOverlay(force = false) {
   const opts = overlayOpts();
   // stan wysyłamy tylko gdy naprawdę się zmienił (pętla odtwarzania woła 2x/s)
   const key = cur
-    ? `${cur.videoId || cur.localUrl}|${audio.paused}|${Math.round((audio.currentTime || 0) * 2)}|${opts.enabled}|${opts.opacity}|${opts.position}`
-    : `none|${opts.enabled}|${opts.opacity}|${opts.position}`;
+    ? `${cur.videoId || cur.localUrl}|${audio.paused}|${Math.round((audio.currentTime || 0) * 2)}|${opts.enabled}|${opts.opacity}|${opts.position}|${opts.theme}|${opts.hideFromCapture}`
+    : `none|${opts.enabled}|${opts.opacity}|${opts.position}|${opts.theme}|${opts.hideFromCapture}`;
   if (!force && key === lastOverlayKey) return;
   lastOverlayKey = key;
   if (!cur) { ytmusic.overlay.update({ clear: true, opts }); return; }
@@ -2861,6 +3627,7 @@ async function openPlaylistPicker(item) {
         b.disabled = true;
         try {
           await ytmusic.addToPlaylist(b.dataset.id, playlistVideoIds);
+          dropPlaylistDetail(b.dataset.id);
           toast(t('addedToPlaylist'));
           closePlaylistModal();
         } catch (err) {
@@ -2880,6 +3647,7 @@ $('#newPlaylistBtn').onclick = async () => {
   try {
     const id = await ytmusic.createPlaylist(name);
     if (id) await ytmusic.addToPlaylist(id, playlistVideoIds);
+    dropPlaylistDetail(id);
     toast(t('addedToPlaylist'));
     closePlaylistModal();
   } catch (err) {
@@ -3002,12 +3770,22 @@ $('#epDelete').onclick = async () => {
   }
 };
 
+const dropPlaylistDetail = (playlistId) => {
+  const id = String(playlistId || '');
+  if (!id) return;
+  detailCache.delete(`pl:${id}`);
+  detailCache.delete(`pl:${id.replace(/^VL/, '')}`);
+  detailCache.delete(`pl:VL${id.replace(/^VL/, '')}`);
+};
+
 async function removeFromPlaylist(playlistId, item) {
   try {
     await ytmusic.playlistRemove(playlistId, [item]);
+    dropPlaylistDetail(playlistId);
     toast(t('removedFromPlaylist'));
     openItem({ playlistId, type: 'playlist' });
   } catch (err) {
+    dropPlaylistDetail(playlistId);
     toast(err.message || t('error'));
   }
 }
@@ -3185,11 +3963,13 @@ document.addEventListener('keydown', (e) => {
     audio.currentTime = Math.max(0, audio.currentTime - 5);
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
-    audio.volume = Math.min(1, audio.volume + 0.05);
+    volLevel = Math.min(1, volLevel + 0.05);
+    audio.volume = effectiveVolume();
     syncVolumeUI();
   } else if (e.key === 'ArrowDown') {
     e.preventDefault();
-    audio.volume = Math.max(0, audio.volume - 0.05);
+    volLevel = Math.max(0, volLevel - 0.05);
+    audio.volume = effectiveVolume();
     syncVolumeUI();
   } else if (e.key === 'n' || e.key === 'N') {
     next(false);
@@ -3412,6 +4192,49 @@ function applyAutoScale() {
 window.addEventListener('resize', applyAutoScale);
 applyAutoScale();
 
+/* ---------- oszczędzanie pamięci, gdy okno jest schowane do traya ---------- */
+// Cache w pamięci czyścimy od razu (localStorage zostaje). Po 30 s bez
+// odtwarzania zwalniamy też drzewo DOM zakładki i nieaktywny bufor audio;
+// po powrocie z traya treść jest odtwarzana z pamięci podręcznej.
+let trayTimer = 0;
+let contentDropped = false;
+const releaseAudioBuffer = (el) => {
+  if (!el || el === audio) return;
+  try { el.pause(); el.removeAttribute('src'); el.load(); } catch (_) {}
+};
+const dropContentForTray = () => {
+  if (contentDropped) return;
+  contentDropped = true;
+  content.innerHTML = '';
+  for (const key of Object.keys(infoCache)) delete infoCache[key];
+  detailCache.clear();
+  releaseAudioBuffer(audioA);
+  releaseAudioBuffer(audioB);
+  try { window.__fxReleaseHidden?.(); } catch (_) {}
+  try { window.gc?.(); } catch (_) {}
+};
+async function restoreContentFromTray() {
+  if (!contentDropped) return;
+  contentDropped = false;
+  if (!navHist.list.length) { await view('home'); return; }
+  navRestoring = true;
+  try {
+    const e = navHist.list[navHist.idx];
+    if (e.kind === 'view') await view(e.name);
+    else if (e.kind === 'search') { setView('search'); await renderSearch(e.q); }
+    else await openItem(e.item);
+  } catch (_) {}
+  navRestoring = false;
+  navSyncBtns();
+}
+window.ytmusic?.win?.onVisibility?.((visible) => {
+  clearTimeout(trayTimer);
+  if (visible) { restoreContentFromTray(); return; }
+  cacheTrimMemory();
+  try { window.gc?.(); } catch (_) {}
+  trayTimer = setTimeout(() => { if (audio.paused) dropContentForTray(); }, 30000);
+});
+
 /* init */
 // paczka językowa wybrana w Ustawieniach -> pobierz plik moda do localStorage
 // (i18n czyta stamtąd przy starcie); zmiana treści = jeden reload
@@ -3443,6 +4266,7 @@ async function ensureLangPack() {
   refreshSkinMods();
   refreshTheme();
   refreshLastfmStatus();
+  refreshLbStatus();
   await ensureLangPack();
   const accountBox = $('#accountBox');
   accountBox?.classList.add('loading');

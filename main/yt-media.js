@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFile, spawn } = require('child_process');
-const { pathToFileURL } = require('url');
+const { pathToFileURL, fileURLToPath } = require('url');
 const { promisify } = require('util');
 
 const execFileAsync = promisify(execFile);
@@ -508,6 +508,90 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
     return ffmpegPromise;
   };
 
+  /* ---------- normalizacja głośności: pomiar LUFS przez ffmpeg + cache ---------- */
+  const LOUD_TARGET_LUFS = -14;
+  const LOUD_CACHE_MAX = 800;
+  let loudnessCache = null;
+  const loudnessInflight = new Map();
+  const loudnessFile = () => path.join(app.getPath('userData'), 'loudness-cache.json');
+  const loadLoudness = () => {
+    if (loudnessCache) return loudnessCache;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(loudnessFile(), 'utf8'));
+      loudnessCache = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (_) { loudnessCache = {}; }
+    return loudnessCache;
+  };
+  const saveLoudness = () => {
+    try {
+      const cache = loudnessCache || {};
+      const keys = Object.keys(cache);
+      for (const k of keys.slice(0, Math.max(0, keys.length - LOUD_CACHE_MAX))) delete cache[k];
+      fs.writeFileSync(loudnessFile(), JSON.stringify(cache), 'utf8');
+    } catch (_) {}
+  };
+  const loudnessGainFor = (integrated) => {
+    if (!Number.isFinite(integrated)) return 1;
+    const gain = Math.pow(10, (LOUD_TARGET_LUFS - integrated) / 20);
+    return Math.min(1, Math.max(0.25, Math.round(gain * 1000) / 1000));
+  };
+  const isGooglevideoUrl = (raw) => {
+    try {
+      const u = new URL(String(raw));
+      return u.protocol === 'https:' && /(^|\.)googlevideo\.com$/i.test(u.hostname);
+    } catch (_) { return false; }
+  };
+  // Pierwsze ~30 s utworu wystarcza do stabilnego pomiaru głośności (loudnorm).
+  const measureLoudness = async (source) => {
+    const ffmpegExe = await getFfmpegExe();
+    if (!ffmpegExe || !source) return null;
+    let stderr = '';
+    try {
+      const res = await execFileAsync(ffmpegExe, [
+        '-hide_banner', '-nostats', '-i', source, '-t', '30',
+        '-af', 'loudnorm=I=-14:TP=-1:LRA=11:print_format=json',
+        '-f', 'null', '-',
+      ], { timeout: 45000, windowsHide: true, maxBuffer: 1024 * 1024 });
+      stderr = String(res?.stderr || '');
+    } catch (error) {
+      stderr = String(error?.stderr || '');
+      if (!stderr) return null;
+    }
+    const match = stderr.match(/"input_i"\s*:\s*"(-?[\d.]+)"/);
+    if (!match) return null;
+    const integrated = Number(match[1]);
+    return Number.isFinite(integrated) ? integrated : null;
+  };
+  const loudnessFor = async ({ videoId, localUrl, streamUrl } = {}) => {
+    const id = String(videoId || '');
+    const local = typeof localUrl === 'string' && localUrl.startsWith('file:') ? localUrl : '';
+    const key = local ? `local:${local}` : (VIDEO_ID_RE.test(id) ? `yt:${id}` : '');
+    if (!key) return null;
+    const cache = loadLoudness();
+    if (Number.isFinite(cache[key]?.gain)) return cache[key];
+    if (loudnessInflight.has(key)) return loudnessInflight.get(key);
+    const task = (async () => {
+      let source = '';
+      if (local) {
+        try { source = fileURLToPath(local); } catch (_) { source = ''; }
+        if (source && !isFile(source)) return null;
+      } else if (isGooglevideoUrl(streamUrl)) {
+        source = streamUrl;
+      } else {
+        source = await resolveStreamUrl(id, null).catch(() => '');
+      }
+      if (!source) return null;
+      const integrated = await measureLoudness(source);
+      if (!Number.isFinite(integrated)) return null;
+      const entry = { gain: loudnessGainFor(integrated), lufs: Math.round(integrated * 10) / 10 };
+      cache[key] = entry;
+      saveLoudness();
+      return entry;
+    })().catch(() => null).finally(() => { loudnessInflight.delete(key); });
+    loudnessInflight.set(key, task);
+    return task;
+  };
+
   const downloadsDir = () => path.join(app.getPath('music'), 'bluetube');
 
   /* ---------- indeks pobranych utworów: videoId -> plik (O(1)) ---------- */
@@ -715,6 +799,8 @@ module.exports = function createMedia({ app, net, shell, dialog, getMainWindow, 
       for (const key of failures.keys()) if (key.startsWith(`${id}|`)) failures.delete(key);
       return true;
     });
+
+    ipcMain.handle('yt:loudness', (_e, args) => loudnessFor(args || {}));
 
     ipcMain.handle('yt:download', async (_e, args) => {
       try {
