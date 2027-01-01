@@ -1,0 +1,15 @@
+{
+  "private": true,
+  "name": "bluety-proxy",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "type-check": "tsc --noEmit -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "wrangler": "^4.0.0"
+  }
+}
