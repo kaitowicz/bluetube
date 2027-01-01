@@ -3,8 +3,10 @@
   const dict = {
     pl: {
       metaTitle: 'bluetube music — nieoficjalny klient YouTube Music',
-      metaDesc: 'bluetube music — ciemnoniebieski klient desktopowy YouTube Music na Electronie. Open source na AGPL-3.0.',
-      nav_features: 'Funkcje', nav_download: 'Pobierz', nav_license: 'Licencja',
+      metaDesc: 'Nieoficjalny klient YouTube Music na Windows. Open source na licencji AGPL-3.0.',
+      nav_new: 'Nowości', nav_features: 'Funkcje', nav_download: 'Pobierz', nav_license: 'Licencja', nav_credits: 'Podziękowania',
+      creditsMetaTitle: 'Podziękowania — bluetube music', creditsMetaDesc: 'Osoby i projekty, które wspomogły rozwój bluetube music.',
+      creditsKicker: 'Podziękowania', creditsTitle: 'Dziękujemy za pomoc', creditsSub: 'Osoby i projekty, które wspomogły rozwój bluetube music.',
       heroTitle: 'Twoja muzyka.<br /><span>Twoje niebo.</span>',
       heroSub: 'Nieoficjalny, ciemnoniebieski klient desktopowy YouTube Music — zbudowany na Electronie, z własnym layoutem i w pełni otwartym kodem.',
       heroCtaDownload: 'Pobierz na Windows', heroCtaFeatures: 'Poznaj funkcje',
@@ -50,8 +52,10 @@
     },
     en: {
       metaTitle: 'bluetube music — unofficial YouTube Music client',
-      metaDesc: 'bluetube music — a dark-blue desktop YouTube Music client built with Electron. Open source under AGPL-3.0.',
-      nav_features: 'Features', nav_download: 'Download', nav_license: 'License',
+      metaDesc: 'An unofficial YouTube Music desktop client for Windows. Open source under AGPL-3.0.',
+      nav_new: 'News', nav_features: 'Features', nav_download: 'Download', nav_license: 'License', nav_credits: 'Credits',
+      creditsMetaTitle: 'Credits — bluetube music', creditsMetaDesc: 'People and projects that helped build bluetube music.',
+      creditsKicker: 'Credits', creditsTitle: 'Thank you for your help', creditsSub: 'People and projects that helped build bluetube music.',
       heroTitle: 'Your music.<br /><span>Your sky.</span>',
       heroSub: 'An unofficial, dark-blue desktop YouTube Music client — built on Electron, with its own layout and fully open code.',
       heroCtaDownload: 'Download for Windows', heroCtaFeatures: 'Explore features',

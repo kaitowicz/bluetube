@@ -123,6 +123,12 @@ Po zapisaniu kluczy kliknij **Połącz z Last.fm**, zaloguj się i zatwierdź do
 
 Aplikacja działa normalnie bez połączonego konta. Scrobble lecą po wysłuchaniu połowy utworu lub 4 minut (wcześniejszy próg), a gdy Last.fm jest niedostępny, czekają w kolejce `lastfm-queue.json` i wysyłają się później.
 
+## Podziękowania
+
+Dziękujemy [Mythicspecterowi](https://www.reddit.com/user/Mythicspecter) (Owais Safa) za projekt [Melody Shift](https://github.com/OwaisSafa/melody-shift). Import playlisty ze Spotify do YouTube Music w bluetube korzysta z kodu Melody Shift (pobieranie playlisty i dopasowanie utworów) na licencji MIT. Pełny tekst licencji: [LICENSE-MELODY-SHIFT](LICENSE-MELODY-SHIFT).
+
+[![Melody Shift](docs/melody-shift-logo.ico)](https://github.com/OwaisSafa/melody-shift) Powered by Melody Shift.
+
 ## Licencja
 
 Kod jest objęty licencją [GNU AGPL-3.0](LICENSE) (tylko ta wersja, bez "or later").

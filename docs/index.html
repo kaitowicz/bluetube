@@ -288,6 +288,32 @@
     .vt-result a { color: var(--blue); font-size: 12px; text-decoration: none; }
     .vt-result a:hover { text-decoration: underline; }
 
+    .credits-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .credit-card {
+      display: flex; gap: 16px; align-items: flex-start;
+      padding: 22px; border: 1px solid var(--line); border-radius: 10px;
+      background: var(--surface);
+    }
+    .credit-logo {
+      width: 56px; height: 56px; flex: none; object-fit: contain;
+      border-radius: 10px; border: 1px solid var(--line);
+      background: var(--surface-2); padding: 4px;
+    }
+    .credit-logo-fallback {
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 18px; color: var(--blue); padding: 0;
+    }
+    .credit-body h3 { margin: 0 0 5px; font-size: 18px; }
+    .credit-body h3 span { color: var(--muted); font-weight: 600; }
+    .credit-body p { margin: 0 0 10px; color: var(--muted); }
+    .credit-links { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 8px; font-size: 14px; }
+    .credit-links a { color: var(--blue); text-decoration: none; }
+    .credit-links a:hover { text-decoration: underline; }
+    .credit-license {
+      display: inline-block; font-size: 12px; color: var(--muted);
+      border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px;
+    }
+
     .license {
       display: grid; grid-template-columns: 180px 1fr;
       gap: 24px; padding: 28px 0;
@@ -347,6 +373,7 @@
       }
       .gallery figure:first-child { grid-row: auto; }
       .license { grid-template-columns: 1fr; }
+      .credits-grid { grid-template-columns: 1fr; }
       .footer-inner { flex-direction: column; }
     }
   </style>
@@ -363,6 +390,8 @@
         <a href="#new">Nowości</a>
         <a href="#features">Funkcje</a>
         <a href="#download">Pobierz</a>
+        <a href="credits.html" data-i18n="nav_credits">Podziękowania</a>
+        <button class="lang" id="langToggle" type="button" aria-label="Zmień język / Change language">EN</button>
         <a class="github" href="https://github.com/kaitowicz/bluetube">GitHub ↗</a>
         <a class="reddit" href="https://www.reddit.com/r/bluetube/" target="_blank" rel="noopener noreferrer">Reddit ↗</a>
       </nav>
@@ -553,9 +582,11 @@
   <footer>
     <div class="container footer-inner">
       <span>bluetube music — nieoficjalny projekt, niepowiązany z Google ani YouTube.</span>
-      <span><a href="https://github.com/kaitowicz/bluetube">GitHub</a> · <a href="https://github.com/kaitowicz/bluetube/blob/main/LICENSE">Licencja</a></span>
+      <span><a href="credits.html" data-i18n="nav_credits">Podziękowania</a> · <a href="https://github.com/kaitowicz/bluetube">GitHub</a> · <a href="https://github.com/kaitowicz/bluetube/blob/main/LICENSE">Licencja</a></span>
     </div>
   </footer>
+  <script src="i18n.js"></script>
+  <script src="credits.js"></script>
   <script>
     (function () {
       var scoreEl = document.getElementById('vt-score');

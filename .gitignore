@@ -4,7 +4,10 @@ dist/
 nul
 bluetube music.exe
 runtime/
-vendor/
+vendor/*
+!vendor/bin/
+vendor/bin/*
+!vendor/bin/melody-shift.exe
 discord.json
 lastfm.config.json
 promocja.txt
